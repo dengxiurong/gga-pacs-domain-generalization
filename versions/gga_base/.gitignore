@@ -1,0 +1,52 @@
+# Dataset directories at project root
+/datasets/
+/data/
+/PACS/
+
+# Experiment output directories
+/results/
+/outputs/
+/runs/
+/logs/
+/batch_logs/
+/checkpoints/
+/wandb/
+
+# Model weights
+*.pth
+*.pt
+*.ckpt
+
+# Training logs
+*.log
+
+# Python cache
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+
+# Python environments
+.venv/
+venv/
+environments/
+
+# IDE
+.idea/
+.vscode/
+
+# Sensitive files
+.env
+*.pem
+*.key
+id_rsa*
+
+# Old backup files
+*.bak*
+
+# System files
+.DS_Store
+Thumbs.db
+
+# Local training outputs
+/train_output/
