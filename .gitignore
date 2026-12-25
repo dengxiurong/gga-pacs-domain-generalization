@@ -23,3 +23,7 @@ runs/
 *.tar.gz
 .ipynb_checkpoints/
 .DS_Store
+
+*.egg-info/
+build/
+dist/

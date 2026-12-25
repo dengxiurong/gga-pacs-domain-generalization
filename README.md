@@ -28,7 +28,7 @@ PACS 包含四个视觉域：Art Painting、Cartoon、Photo 和 Sketch。
 
 ## 四、项目目录结构
 
-- domainbed/：核心算法及训练组件
+- src/domainbed/：核心算法及训练组件
 - assets/：算法原理与实验相关图片
 - docs/：原始项目说明及相关文档
 - train_all.py：模型训练入口
@@ -72,7 +72,7 @@ PACS 包含四个视觉域：Art Painting、Cartoon、Photo 和 Sketch。
 
 ## 数据加载模块验证
 
-数据加载与预处理源码位于 `domainbed/datasets/`。
+数据加载与预处理源码位于 `src/domainbed/datasets/`。
 PACS 数据集需要单独获取，仓库不包含完整数据集。
 
 基础验证命令如下。
@@ -81,3 +81,25 @@ PACS 数据集需要单独获取，仓库不包含完整数据集。
     python -m pytest -q tests/test_dataset_loader.py
 
 当前测试覆盖模块导入，完整训练需要配置 PACS 数据路径及实验环境。
+
+## src 包结构与安装
+
+项目采用 src 布局，核心 Python 模块位于 src/domainbed/。
+
+- src/domainbed/algorithms/：算法实现
+- src/domainbed/datasets/：数据加载与预处理
+- src/domainbed/lib/：公共工具
+- src/domainbed/trainer.py：训练组件
+- tests/：自动化测试
+- pyproject.toml：Python 包配置
+
+在项目根目录安装依赖并安装项目包后，可执行以下检查。
+
+    python -m pip install -e . --no-deps
+    python train_all.py --help
+    python -m pytest -q tests/
+
+其中 --no-deps 用于避免重新安装已有实验依赖。
+完整训练所需依赖和数据需提前配置。
+
+本次目录迁移保留原有算法实现和训练入口。
