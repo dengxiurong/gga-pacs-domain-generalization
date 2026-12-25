@@ -8,7 +8,7 @@ venv/
 .env.*
 *.pem
 *.key
-datasets/
+/datasets/
 checkpoints/
 *.pth
 *.pt
