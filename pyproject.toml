@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gga-pacs-domain-generalization"
+version = "0.1.0"
+description = "GGA domain generalization reproduction on PACS"
+requires-python = ">=3.10,<3.11"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["domainbed*"]
+namespaces = true
+
+[tool.setuptools.package-data]
+domainbed = ["misc/*.txt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
