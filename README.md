@@ -69,3 +69,15 @@ PACS 包含四个视觉域：Art Painting、Cartoon、Photo 和 Sketch。
 原始代码许可证及来源说明保留在项目中。课程实验与论文原始设置之间的差异将在实验报告中明确说明。
 
 本仓库采用分阶段 Git 提交方式维护代码，记录项目的复现、改进与实验分析过程。
+
+## 数据加载模块验证
+
+数据加载与预处理源码位于 `domainbed/datasets/`。
+PACS 数据集需要单独获取，仓库不包含完整数据集。
+
+基础验证命令如下。
+
+    python train_all.py --help
+    python -m pytest -q tests/test_dataset_loader.py
+
+当前测试覆盖模块导入，完整训练需要配置 PACS 数据路径及实验环境。
