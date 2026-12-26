@@ -107,39 +107,56 @@ python train_all.py smoke_v4 --data_dir ./datasets --dataset PACS \
     --gga_budget_max 3 --debug
 ```
 
+
 ## 主要结果
 
-下表来自已完成的历史正式运行，非新整合代码重跑结果。
-使用源域验证准确率 train_out 最高的检查点（平局取最早步）；
-对每个种子四域等权平均，再计算 3 个种子的样本标准差。
-完整目标域准确率按目标域两部分的实际样本数加权。
+原论文采用 ImageNet 预训练的 ResNet-50，在 PACS 数据集上取得了 ERM 85.5%、GGA 86.4% 和 GGA-L 86.5% 的准确率。本项目在 ResNet-18 下开展课程规模复现，并进一步研究梯度相似度目标、扰动方式及自适应搜索预算对域泛化性能的影响。
 
-| 方法 | 完整目标域平均准确率（%） | 最差域均值（%） |
+### 域泛化性能
+
+实验采用 PACS 四域留一协议，设置三个随机种子，并基于源域验证准确率选择检查点（准确率相同时选取最早步）。完整目标域准确率按实际样本数加权计算，最终指标为四域宏平均值及跨随机种子的样本标准差。
+
+| 方法 | 平均准确率（%） | 最差域均值（%） |
 |---|---:|---:|
 | ERM | 80.92 ± 0.89 | 73.43 |
-| 原始 GGA（rho=1e-5） | 80.16 ± 0.77 | 71.12 |
+| GGA（ρ=10⁻⁵） | 80.16 ± 0.77 | 71.12 |
 | LC-GGA-Min | 80.54 ± 0.51 | 71.16 |
 | Min+Global | 81.61 ± 0.59 | 74.66 |
 | V4 EMA+Budget | 80.98 ± 0.60 | 73.54 |
 | V4 NoEMA+Budget | 81.79 ± 0.68 | 75.68 |
 
-最差域均值是四域各自跨种子均值的最小值。
-报告的固定末步口径独立保留，不与源域选模结果混为一谈：
-[准确率汇总](results/pacs/accuracy_summary.csv)、
-[各域准确率](results/pacs/domain_accuracy_summary.csv)。
+最差域均值为四个目标域各自跨种子平均准确率中的最小值。实验同时保留固定末步（Step 5000）的统计结果，用于分析模型选择规则对泛化性能的影响。
 
 ![历史准确率比较](assets/pacs_results/accuracy.png)
 
-V4 EMA+Budget 相对 Min+Global 的平均搜索候选量从 250 降至
-216.06（13.57%），平均单次搜索耗时从 34.86 s 降至 30.41 s
-（12.77%）。它并非在所有选择口径下准确率最高；结果提示搜索
-效率与稳定性的权衡，并不构成整体训练时间或显著性证明。
+在当前复现设置下，原始 GGA 未能重复原论文报告的性能提升。Min+Global 相比 ERM 的平均准确率提高约 0.69 个百分点，最差域准确率提高约 1.23 个百分点，表现出一定的泛化性能与稳定性优势。此外，V4 NoEMA+Budget 在源域选模口径下取得了较高的平均准确率。
+
+### 梯度一致性与搜索效率
+
+在固定预算 GGA 的基础上，V4 引入 EMA 反馈平滑与自适应候选搜索预算，以减少搜索开销并改善反馈稳定性。
+
+| 搜索指标 | Min+Global | V4 EMA+Budget | 降幅 |
+|---|---:|---:|---:|
+| 平均候选搜索数量 | 250 | 216.06 | 13.57% |
+| 平均单次搜索耗时（s） | 34.86 | 30.41 | 12.77% |
 
 ![搜索成本对比](assets/pacs_results/search_cost.png)
 
-[梯度变化曲线](assets/pacs_results/gradient_curve.png) ·
-[梯度相似度对比](assets/pacs_results/gradient_similarity.png) ·
-[EMA 稳定性](assets/pacs_results/ema_stability.png)
+与 NoEMA+Budget 相比，V4 EMA+Budget 的 Gain 标准差下降约 74.94%，Accept 标准差下降约 74.60%。实验结果表明，EMA 反馈能够平滑搜索过程，但搜索效率与梯度一致性的改善并不必然带来最终分类准确率的提升。
+
+上述结果体现了梯度一致性、搜索成本与跨域泛化性能之间的权衡，相关结论基于现有三随机种子实验，尚不构成统计显著性证明或完整训练耗时的改善结论。
+
+### 实验结果与可视化
+
+- [准确率汇总](results/pacs/accuracy_summary.csv)
+- [各目标域准确率](results/pacs/domain_accuracy_summary.csv)
+- [搜索诊断统计](results/pacs/search_summary.csv)
+- [梯度变化曲线](assets/pacs_results/gradient_curve.png)
+- [梯度相似度对比](assets/pacs_results/gradient_similarity.png)
+- [EMA 反馈稳定性](assets/pacs_results/ema_stability.png)
+
+所有结果均来源于已完成的正式历史实验，可通过仓库提供的统计与绘图脚本进行复算。详细评价协议见[实验复现说明](docs/pacs_reproducibility.md)。
+
 
 ## 项目结构
 
@@ -167,26 +184,39 @@ python -m pytest -q
 
 CI 为 CPU 小规模质量检查，不承担完整训练；
 [验收说明](docs/delivery_checklist.md)列出已验证范围和待确认事项。
-
 ## 代码来源、贡献与限制
 
-课程项目在原作者实现基础上开展 PACS 实验、拓展算法与数据分析；
-整合阶段进行代码整理、测试和文档编写，保留原始证据，
-由提交者负责解释、核对与课程政策遵守。实际个人／团队分工
-以课程登记及可核实的 Issue、PR 和提交记录为准，不虚构成员。
-原始来源：[GGA](https://github.com/aristotelisballas/GGA)、
-[SWAD](https://github.com/khanrc/swad)、
-[DomainBed](https://github.com/facebookresearch/DomainBed)。
-论文作者 Ballas 与 Diou，CVPR 2025；原始 MIT 许可证保留见
-[LICENSE](LICENSE)。数据及预训练权重另遵循自身条款。
+### 代码与研究来源
 
-已有 12 种配置、36 组完成的种子运行（每组四域）、
-14544 条检查点记录和 9696 条搜索诊断记录。
-历史日志未记录确切训练提交哈希；代码快照指纹只用于来源追溯。
-历史训练期间记录目标域准确率，无法独立证明历史全部超参数决策
-未查看目标域；不宣称其为严格冻结后的无偏目标域测试。
-新整合实现已通过本地短程 GPU 与自动化测试，
-不宣称重新完成所有正式训练或逐位重现。
-分层 bounded 策略不属于历史实验；无新准确率主张。
-PACS 历史下载来源的精确版本、许可文本、日期及压缩包哈希尚待补证。
-原始继承代码还存在类型标注与文档字符串等工程债务。
+本项目基于 Ballas 与 Diou 在 CVPR 2025 发表的论文 [Gradient-Guided Annealing for Domain Generalization](https://arxiv.org/abs/2502.20162)，在原作者实现的基础上开展 PACS 域泛化实验与扩展研究。
+
+相关代码来源：
+
+- [GGA](https://github.com/aristotelisballas/GGA)：梯度引导退火算法与基础训练实现。
+- [SWAD](https://github.com/khanrc/swad)：训练框架及相关实现。
+- [DomainBed](https://github.com/facebookresearch/DomainBed)：域泛化实验框架与数据处理基础。
+
+项目保留原始 MIT 许可证，详见 [LICENSE](LICENSE)。数据集、预训练权重及第三方依赖遵循各自的使用与许可条款。
+
+### 项目贡献
+
+本课程项目围绕原论文复现、算法拓展、实验分析及工程化交付开展以下工作：
+
+- 在 ResNet-18 和 PACS 四域留一设置下复现 ERM 与原始 GGA，分析扰动幅度对泛化性能的影响。
+- 比较最小与平均梯度相似度目标，并研究分层扰动策略 LC-GGA。
+- 设计并验证基于 EMA 反馈的自适应搜索预算策略 V4，开展组件消融与平滑系数敏感性实验。
+- 完成 12 种实验配置、36 组多种子运行及 144 次目标域训练任务，整理 14,544 条检查点记录与 9,696 条搜索诊断记录。
+- 建立统一的实验配置、结果统计与可视化流程，完成模块化代码整理、自动化测试及 GitHub CI 配置。
+
+其中 LC-GGA 与 V4 属于本项目的自主扩展实验，不等同于原论文提出的 GGA-L。
+
+### 已知限制
+
+- 本项目采用 ResNet-18，与原论文的 ResNet-50 实验设置存在差异，因此不将当前结果视为原论文性能的严格同配置复现。
+- 历史实验在训练过程中记录目标域评估指标。虽然源域选模统计仅依据源域验证准确率，但尚不能证明历史全部超参数决策均严格遵循目标域盲测协议。
+- 当前仓库为历史实验代码的统一整合版本，已通过短程 GPU 测试及自动化质量检查，尚未使用整合版本重新执行全部正式训练。历史精确训练提交哈希及部分数据来源信息仍有待补充。
+- 新增的 bounded 分层尺度约束未纳入历史正式实验结果；部分继承源码的类型标注与文档仍有完善空间。
+
+更多复现细节见[实验复现说明](docs/pacs_reproducibility.md)、[数据说明](data/README.md)及[课程工程验收说明](docs/delivery_checklist.md)。
+
+
