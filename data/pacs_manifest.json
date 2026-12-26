@@ -1,0 +1,56 @@
+{
+  "domains": {
+    "art_painting": {
+      "count": 2048,
+      "classes": {
+        "dog": 379,
+        "elephant": 255,
+        "giraffe": 285,
+        "guitar": 184,
+        "horse": 201,
+        "house": 295,
+        "person": 449
+      }
+    },
+    "cartoon": {
+      "count": 2344,
+      "classes": {
+        "dog": 389,
+        "elephant": 457,
+        "giraffe": 346,
+        "guitar": 135,
+        "horse": 324,
+        "house": 288,
+        "person": 405
+      }
+    },
+    "photo": {
+      "count": 1670,
+      "classes": {
+        "dog": 189,
+        "elephant": 202,
+        "giraffe": 182,
+        "guitar": 186,
+        "horse": 199,
+        "house": 280,
+        "person": 432
+      }
+    },
+    "sketch": {
+      "count": 3929,
+      "classes": {
+        "dog": 772,
+        "elephant": 740,
+        "giraffe": 753,
+        "guitar": 608,
+        "horse": 816,
+        "house": 80,
+        "person": 160
+      }
+    }
+  },
+  "total": 9991,
+  "directory_sha256": "27e3f05f20831e918d71260715d5c2c27210a0ffcfd27aa93df5db0859926a25",
+  "verified_on": "2026-12-26",
+  "note": "Current PACS directory fingerprint; not the historical download archive checksum."
+}

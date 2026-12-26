@@ -2,6 +2,8 @@
 
 import argparse
 import csv
+import statistics
+from collections import defaultdict
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -118,8 +120,40 @@ def plot_ema(data_dir: Path, output_dir: Path) -> None:
     plt.close(fig)
 
 
+def plot_gradient_curve(data_dir: Path, output_dir: Path) -> None:
+    """Plot historical R18 rho=1e-5 gradient trajectories across 12 folds."""
+    rows = read_rows(data_dir / "historical_r18_gradient_comparison_raw.csv")
+    steps = defaultdict(list)
+    for row in rows:
+        if row["rho"] == "1e-5":
+            steps[int(row["step"])].append(row)
+    if sorted(steps) != list(range(100, 201, 10)):
+        raise ValueError("Expected 11 historical gradient checkpoints")
+    if any(len(group) != 12 for group in steps.values()):
+        raise ValueError("Expected 12 seed/domain observations at each step")
+    fig, ax = plt.subplots(figsize=(8.5, 4.5))
+    for field, label in (
+        ("erm_min_sim", "ERM"),
+        ("gga_initial_min_sim", "GGA initial"),
+        ("gga_best_min_sim", "GGA best"),
+    ):
+        values = [
+            statistics.mean(float(row[field]) for row in steps[step])
+            for step in sorted(steps)
+        ]
+        ax.plot(sorted(steps), values, marker="o", label=label)
+    ax.axhline(0, color="gray", linewidth=0.8)
+    ax.set_xlabel("Training checkpoint step")
+    ax.set_ylabel("Mean minimum pairwise cosine similarity")
+    ax.legend()
+    ax.grid(alpha=0.2)
+    fig.tight_layout()
+    fig.savefig(output_dir / "gradient_curve.png", dpi=180)
+    plt.close(fig)
+
+
 def main() -> None:
-    """Generate four PNG figures without training or downloading data."""
+    """Generate five PNG figures without training or downloading data."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=ROOT / "results/pacs")
     parser.add_argument(
@@ -131,6 +165,7 @@ def main() -> None:
     plot_accuracy(args.data_dir, args.output_dir)
     plot_search(args.data_dir, args.output_dir)
     plot_ema(args.data_dir, args.output_dir)
+    plot_gradient_curve(args.data_dir, args.output_dir)
 
 
 if __name__ == "__main__":

@@ -33,8 +33,8 @@ python scripts/summarize_search.py
 python scripts/plot_pacs.py
 ```
 
-绘图需安装 Matplotlib。默认输出 outputs/pacs_figures 下四张 PNG，
-不会触发训练。assets/pacs_results 保留四张依据当前归档数据生成的
-代表性图表（准确率、预算与耗时、梯度相似度、EMA 稳定性），
+绘图需安装 Matplotlib。默认输出 outputs/pacs_figures 下五张 PNG，
+不会触发训练。assets/pacs_results 保留五张依据当前归档数据生成的
+代表性图表（准确率、预算与耗时、梯度相似度、梯度迭代曲线、EMA 稳定性），
 不是实验报告中全部历史图的原样复制。原报告的其他图表仍需根据
 各自原始分析文件追溯。

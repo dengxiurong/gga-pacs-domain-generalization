@@ -27,3 +27,12 @@ runs/
 *.egg-info/
 build/
 dist/
+
+# Local data, editor and test artifacts
+/data/raw/
+/data/processed/
+.idea/
+.vscode/
+.coverage
+htmlcov/
+Thumbs.db
