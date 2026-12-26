@@ -1,9 +1,9 @@
-import torch
 import numpy as np
+import torch
 
 from domainbed.datasets import datasets
-from domainbed.lib import misc
 from domainbed.datasets import transforms as DBT
+from domainbed.lib import misc
 
 
 def set_transfroms(dset, data_type, hparams, algorithm_class=None):
@@ -43,7 +43,8 @@ def get_dataset(test_envs, args, hparams, algorithm_class=None):
     is_mnist = "MNIST" in args.dataset
     dataset = vars(datasets)[args.dataset](args.data_dir)
     #  if not isinstance(dataset, MultipleEnvironmentImageFolder):
-    #      raise ValueError("SMALL image datasets are not implemented (corrupted), for transform.")
+    #      raise ValueError("SMALL image datasets are not implemented (corrupted), for
+    # transform.")
 
     in_splits = []
     out_splits = []
@@ -85,7 +86,7 @@ class _SplitDataset(torch.utils.data.Dataset):
     """Used by split_dataset"""
 
     def __init__(self, underlying_dataset, keys):
-        super(_SplitDataset, self).__init__()
+        super().__init__()
         self.underlying_dataset = underlying_dataset
         self.keys = keys
         self.transforms = {}

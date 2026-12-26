@@ -1,5 +1,4 @@
 # Copyright (c) Facebook, Inc. and its affiliates. All Rights Reserved
-from random import random
 
 import numpy as np
 
@@ -109,7 +108,8 @@ def _hparams(algorithm, dataset, random_state):
 
     elif algorithm == "CutMix":
         hparams["beta"] = (1.0, 1.0)
-        # cutmix_prob is set to 1.0 for ImageNet and 0.5 for CIFAR100 in the original paper.
+        # cutmix_prob is set to 1.0 for ImageNet and 0.5 for CIFAR100 in the original
+        # paper.
         hparams["cutmix_prob"] = (1.0, 1.0)
 
     elif algorithm in ["ANDMask", "ANDMask_GGA"]:

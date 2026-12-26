@@ -11,8 +11,7 @@ class _InfiniteSampler(torch.utils.data.Sampler):
 
     def __iter__(self):
         while True:
-            for batch in self.sampler:
-                yield batch
+            yield from self.sampler
 
 
 class InfiniteDataLoader:

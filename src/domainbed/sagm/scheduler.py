@@ -1,12 +1,15 @@
 import math
+
 import numpy as np
 
 
 class ProportionScheduler:
     def __init__(self, pytorch_lr_scheduler, max_lr, min_lr, max_value, min_value):
         """
-        This scheduler outputs a value that evolves proportional to pytorch_lr_scheduler, e.g.
-        (value - min_value) / (max_value - min_value) = (lr - min_lr) / (max_lr - min_lr)
+        This scheduler outputs a value that evolves proportional to
+        pytorch_lr_scheduler, e.g.
+        (value - min_value) / (max_value - min_value) =
+        (lr - min_lr) / (max_lr - min_lr)
         """
         self.t = 0
         self.pytorch_lr_scheduler = pytorch_lr_scheduler
@@ -16,9 +19,15 @@ class ProportionScheduler:
         self.min_value = min_value
 
         assert (max_lr > min_lr) or ((max_lr == min_lr) and (max_value == min_value)), (
-            "Current scheduler for `value` is scheduled to evolve proportionally to `lr`,"
-            "e.g. `(lr - min_lr) / (max_lr - min_lr) = (value - min_value) / (max_value - min_value)`. Please check `max_lr >= min_lr` and `max_value >= min_value`;"
-            "if `max_lr==min_lr` hence `lr` is constant with step, please set 'max_value == min_value' so 'value' is constant with step."
+            "Current scheduler for `value` is scheduled to ev"
+            "olve proportionally to `lr`,"
+            "e.g. `(lr - min_lr) / (max_lr - min_lr) = (value"
+            " - min_value) / (max_value - min_value)`. Please"
+            " check `max_lr >= min_lr` and `max_value >= min_"
+            "value`;"
+            "if `max_lr==min_lr` hence `lr` is constant with "
+            "step, please set 'max_value == min_value' so 'va"
+            "lue' is constant with step."
         )
 
         assert max_value >= min_value
@@ -56,7 +65,7 @@ class SchedulerBase:
         warmup_steps=0,
         optimizer=None,
     ):
-        super(SchedulerBase, self).__init__()
+        super().__init__()
         self.t = 0
         self.min_value = min_value
         self.max_value = max_value
@@ -64,10 +73,12 @@ class SchedulerBase:
         self.warmup_steps = warmup_steps
         self.total_steps = T_max
 
-        # record current value in self._last_lr to match API from torch.optim.lr_scheduler
+        # record current value in self._last_lr to match API from
+        # torch.optim.lr_scheduler
         self._last_lr = [init_value]
 
-        # If optimizer is not None, will set learning rate to all trainable parameters in optimizer.
+        # If optimizer is not None, will set learning rate to all trainable parameters
+        # in optimizer.
         # If optimizer is None, only output the value of lr.
         self.optimizer = optimizer
 
@@ -127,7 +138,7 @@ class CosineScheduler(SchedulerBase):
 
 class PolyScheduler(SchedulerBase):
     def __init__(self, poly_order=-0.5, *args, **kwargs):
-        super(PolyScheduler, self).__init__(*args, **kwargs)
+        super().__init__(*args, **kwargs)
         self.poly_order = poly_order
         assert poly_order <= 0, (
             "Please check poly_order<=0 so that the scheduler decreases with steps"

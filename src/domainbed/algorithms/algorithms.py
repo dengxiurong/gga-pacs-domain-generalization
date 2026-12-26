@@ -1,28 +1,20 @@
 # Copyright (c) Facebook, Inc. and its affiliates. All Rights Reserved
 
 import copy
-from typing import List
-
 import itertools
 
-
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
-import torch.autograd as autograd
 import numpy as np
+import torch
+import torch.nn.functional as F
+from torch import autograd, nn
 
 #  import higher
-
-from domainbed import networks
-from domainbed.lib.gradient_utils import METHODS, get_method, agreement_mask
+from domainbed import gsam, networks
 from domainbed.lib.misc import (
+    ParamDict,
     random_pairs_of_minibatches,
     split_meta_train_test,
-    ParamDict,
 )
-from domainbed.optimizers import get_optimizer
-
 from domainbed.models.resnet_mixstyle import (
     resnet18_mixstyle_L234_p0d5_a0d1,
     resnet50_mixstyle_L234_p0d5_a0d1,
@@ -31,13 +23,12 @@ from domainbed.models.resnet_mixstyle2 import (
     resnet18_mixstyle2_L234_p0d5_a0d1,
     resnet50_mixstyle2_L234_p0d5_a0d1,
 )
-
-from domainbed.sagm import SAGM, LinearScheduler, SAGM_CUSTOM
-from domainbed import gsam
+from domainbed.optimizers import get_optimizer
+from domainbed.sagm import SAGM, LinearScheduler
 
 
 def to_minibatch(x, y):
-    minibatches = list(zip(x, y))
+    minibatches = list(zip(x, y, strict=False))
     return minibatches
 
 
@@ -56,7 +47,7 @@ class Algorithm(torch.nn.Module):
     transforms = {}
 
     def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(Algorithm, self).__init__()
+        super().__init__()
         self.input_shape = input_shape
         self.num_classes = num_classes
         self.num_domains = num_domains
@@ -98,7 +89,7 @@ class ERM(Algorithm):
     """
 
     def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(ERM, self).__init__(input_shape, num_classes, num_domains, hparams)
+        super().__init__(input_shape, num_classes, num_domains, hparams)
         self.featurizer = networks.Featurizer(input_shape, self.hparams)
         self.classifier = nn.Linear(self.featurizer.n_outputs, num_classes)
         self.network = nn.Sequential(self.featurizer, self.classifier)
@@ -122,7 +113,7 @@ class ERM(Algorithm):
 
     def set_grads(self, new_grads):
         start = 0
-        for k, p in enumerate(self.network.parameters()):
+        for _k, p in enumerate(self.network.parameters()):
             dims = p.shape
             end = start + dims.numel()
             p.grad.data = new_grads[start:end].reshape(dims)
@@ -162,7 +153,7 @@ class ERM(Algorithm):
         try:
             domain_grads = []
 
-            for x_i, y_i in zip(x, y):
+            for x_i, y_i in zip(x, y, strict=False):
                 loss_i = F.cross_entropy(self.predict(x_i), y_i)
 
                 grad_i = autograd.grad(
@@ -175,7 +166,7 @@ class ERM(Algorithm):
 
                 flat_grads = []
 
-                for param, grad in zip(params, grad_i):
+                for param, grad in zip(params, grad_i, strict=False):
                     if grad is None:
                         flat_grads.append(torch.zeros_like(param).reshape(-1))
                     else:
@@ -278,7 +269,7 @@ class GSAM(Algorithm):
             return F.cross_entropy(predictions, targets)
 
         self.GSAM_optimizer.set_closure(loss_fn, all_x, all_y)
-        predictions, loss = self.GSAM_optimizer.step()
+        _predictions, loss = self.GSAM_optimizer.step()
         self.lr_scheduler.step()
         self.GSAM_optimizer.update_rho_t()
 
@@ -351,7 +342,7 @@ class SAGM_DG(Algorithm):
             return F.cross_entropy(predictions, targets)
 
         self.SAGM_optimizer.set_closure(loss_fn, all_x, all_y)
-        predictions, loss = self.SAGM_optimizer.step()
+        _predictions, loss = self.SAGM_optimizer.step()
         self.lr_scheduler.step()
         self.SAGM_optimizer.update_rho_t()
 
@@ -370,7 +361,8 @@ class Mixstyle(Algorithm):
         if hparams["resnet18"]:
             network = resnet18_mixstyle_L234_p0d5_a0d1()
         else:
-            # network = resnet50_mixstyle_L234_p0d5_a0d1(postion=["conv2_x", "conv3_x", "conv4_x"])
+            # network = resnet50_mixstyle_L234_p0d5_a0d1(postion=["conv2_x", "conv3_x",
+            # "conv4_x"])
             network = resnet50_mixstyle_L234_p0d5_a0d1(postion=[])
 
         self.featurizer = networks.ResNet(input_shape, self.hparams, network)
@@ -454,12 +446,12 @@ class ARM(ERM):
     def __init__(self, input_shape, num_classes, num_domains, hparams):
         original_input_shape = input_shape
         input_shape = (1 + original_input_shape[0],) + original_input_shape[1:]
-        super(ARM, self).__init__(input_shape, num_classes, num_domains, hparams)
+        super().__init__(input_shape, num_classes, num_domains, hparams)
         self.context_net = networks.ContextNet(original_input_shape)
         self.support_size = hparams["batch_size"]
 
     def predict(self, x):
-        batch_size, c, h, w = x.shape
+        batch_size, _c, h, w = x.shape
         if batch_size % self.support_size == 0:
             meta_batch_size = batch_size // self.support_size
             support_size = self.support_size
@@ -477,7 +469,7 @@ class SAM(ERM):
     """Sharpness-Aware Minimization"""
 
     @staticmethod
-    def norm(tensor_list: List[torch.tensor], p=2):
+    def norm(tensor_list: list[torch.tensor], p=2):
         """Compute p-norm for tensor list"""
         return torch.cat([x.flatten() for x in tensor_list]).norm(p)
 
@@ -487,7 +479,7 @@ class SAM(ERM):
 
         grads_i_v = []
         i = 0
-        for x_i, y_i in zip(x, y):
+        for x_i, y_i in zip(x, y, strict=False):
             grads_i = []
             # 1. Compute grad of domain batch
             loss_i = F.cross_entropy(self.predict(x_i), y_i)
@@ -511,7 +503,8 @@ class SAM(ERM):
 
         if any(s < 0.5 for s in sims):
             # self.anneal()
-            # print(f"Loss before: {F.cross_entropy(self.predict(all_x), all_y).item()}")
+            # print(f"Loss before: {F.cross_entropy(self.predict(all_x),
+            # all_y).item()}")
             start = 10
             finish = 160
             i = 0
@@ -534,7 +527,8 @@ class SAM(ERM):
                 i += 1
             # params = list(self.network.parameters())
 
-            # eps = [torch.Tensor(np.random.uniform(low=self.neighborhoodSize * -1, high=self.neighborhoodSize,
+            # eps = [torch.Tensor(np.random.uniform(low=self.neighborhoodSize * -1,
+            # high=self.neighborhoodSize,
             #                                       size=p.shape)) for p in params]
             #
             # start = 50
@@ -577,7 +571,7 @@ class SAM(ERM):
 
         # 2. w' = w + eps(w)
         with torch.no_grad():
-            for p, v in zip(self.network.parameters(), eps):
+            for p, v in zip(self.network.parameters(), eps, strict=False):
                 p.add_(v)
 
         # 3. w = w - lr * g(w')
@@ -590,7 +584,7 @@ class SAM(ERM):
         loss.backward()
         # restore original network params
         with torch.no_grad():
-            for p, v in zip(self.network.parameters(), eps):
+            for p, v in zip(self.network.parameters(), eps, strict=False):
                 p.sub_(v)
         self.optimizer.step()
 
@@ -604,9 +598,7 @@ class AbstractDANN(Algorithm):
         self, input_shape, num_classes, num_domains, hparams, conditional, class_balance
     ):
 
-        super(AbstractDANN, self).__init__(
-            input_shape, num_classes, num_domains, hparams
-        )
+        super().__init__(input_shape, num_classes, num_domains, hparams)
 
         self.register_buffer("update_count", torch.tensor([0]))
         self.conditional = conditional
@@ -697,7 +689,7 @@ class DANN(AbstractDANN):
     """Unconditional DANN"""
 
     def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(DANN, self).__init__(
+        super().__init__(
             input_shape,
             num_classes,
             num_domains,
@@ -711,7 +703,7 @@ class CDANN(AbstractDANN):
     """Conditional DANN"""
 
     def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(CDANN, self).__init__(
+        super().__init__(
             input_shape,
             num_classes,
             num_domains,
@@ -725,7 +717,7 @@ class IRM(ERM):
     """Invariant Risk Minimization"""
 
     def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(IRM, self).__init__(input_shape, num_classes, num_domains, hparams)
+        super().__init__(input_shape, num_classes, num_domains, hparams)
         self.register_buffer("update_count", torch.tensor([0]))
 
     @staticmethod
@@ -751,7 +743,7 @@ class IRM(ERM):
         all_x = torch.cat([x for x, y in minibatches])
         all_logits = self.network(all_x)
         all_logits_idx = 0
-        for i, (x, y) in enumerate(minibatches):
+        for _i, (x, y) in enumerate(minibatches):
             logits = all_logits[all_logits_idx : all_logits_idx + x.shape[0]]
             all_logits_idx += x.shape[0]
             nll += F.cross_entropy(logits, y)
@@ -782,7 +774,7 @@ class VREx(ERM):
     """V-REx algorithm from http://arxiv.org/abs/2003.00688"""
 
     def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(VREx, self).__init__(input_shape, num_classes, num_domains, hparams)
+        super().__init__(input_shape, num_classes, num_domains, hparams)
         self.register_buffer("update_count", torch.tensor([0]))
 
     def update(self, x, y, **kwargs):
@@ -834,7 +826,7 @@ class Mixup(ERM):
     """
 
     def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(Mixup, self).__init__(input_shape, num_classes, num_domains, hparams)
+        super().__init__(input_shape, num_classes, num_domains, hparams)
 
     def update(self, x, y, **kwargs):
         minibatches = to_minibatch(x, y)
@@ -909,7 +901,8 @@ class CutMix(ERM):
         return bbx1, bby1, bbx2, bby2
 
     def update(self, x, y, **kwargs):
-        # cutmix_prob is set to 1.0 for ImageNet and 0.5 for CIFAR100 in the original paper.
+        # cutmix_prob is set to 1.0 for ImageNet and 0.5 for CIFAR100 in the original
+        # paper.
         x = torch.cat(x)
         y = torch.cat(y)
 
@@ -948,7 +941,7 @@ class GroupDRO(ERM):
     """
 
     def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(GroupDRO, self).__init__(input_shape, num_classes, num_domains, hparams)
+        super().__init__(input_shape, num_classes, num_domains, hparams)
         self.register_buffer("q", torch.Tensor())
 
     def update(self, x, y, **kwargs):
@@ -985,7 +978,7 @@ class MLDG(ERM):
     """
 
     def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(MLDG, self).__init__(input_shape, num_classes, num_domains, hparams)
+        super().__init__(input_shape, num_classes, num_domains, hparams)
 
     def update(self, x, y, **kwargs):
         """
@@ -1033,7 +1026,9 @@ class MLDG(ERM):
             # 1. Compute supervised loss for meta-train set
             # The network has now accumulated gradients Gi
             # The clone-network has now parameters P - lr * Gi
-            for p_tgt, p_src in zip(self.network.parameters(), inner_net.parameters()):
+            for p_tgt, p_src in zip(
+                self.network.parameters(), inner_net.parameters(), strict=False
+            ):
                 if p_src.grad is not None:
                     p_tgt.grad.data.add_(p_src.grad.data / num_mb)
 
@@ -1050,7 +1045,7 @@ class MLDG(ERM):
             # `objective` is populated for reporting purposes
             objective += (self.hparams["mldg_beta"] * loss_inner_j).item()
 
-            for p, g_j in zip(self.network.parameters(), grad_inner_j):
+            for p, g_j in zip(self.network.parameters(), grad_inner_j, strict=False):
                 if g_j is not None:
                     p.grad.data.add_(self.hparams["mldg_beta"] * g_j.data / num_mb)
 
@@ -1106,9 +1101,7 @@ class AbstractMMD(ERM):
     """
 
     def __init__(self, input_shape, num_classes, num_domains, hparams, gaussian):
-        super(AbstractMMD, self).__init__(
-            input_shape, num_classes, num_domains, hparams
-        )
+        super().__init__(input_shape, num_classes, num_domains, hparams)
         if gaussian:
             self.kernel_type = "gaussian"
         else:
@@ -1185,9 +1178,7 @@ class MMD(AbstractMMD):
     """
 
     def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(MMD, self).__init__(
-            input_shape, num_classes, num_domains, hparams, gaussian=True
-        )
+        super().__init__(input_shape, num_classes, num_domains, hparams, gaussian=True)
 
 
 class CORAL(AbstractMMD):
@@ -1196,9 +1187,7 @@ class CORAL(AbstractMMD):
     """
 
     def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(CORAL, self).__init__(
-            input_shape, num_classes, num_domains, hparams, gaussian=False
-        )
+        super().__init__(input_shape, num_classes, num_domains, hparams, gaussian=False)
 
 
 class MTL(Algorithm):
@@ -1209,7 +1198,7 @@ class MTL(Algorithm):
     """
 
     def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(MTL, self).__init__(input_shape, num_classes, num_domains, hparams)
+        super().__init__(input_shape, num_classes, num_domains, hparams)
         self.featurizer = networks.Featurizer(input_shape, self.hparams)
         self.classifier = nn.Linear(self.featurizer.n_outputs * 2, num_classes)
         self.optimizer = get_optimizer(
@@ -1262,7 +1251,7 @@ class SagNet(Algorithm):
     """
 
     def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(SagNet, self).__init__(input_shape, num_classes, num_domains, hparams)
+        super().__init__(input_shape, num_classes, num_domains, hparams)
         # featurizer network
         self.network_f = networks.Featurizer(input_shape, self.hparams)
         # content network
@@ -1378,7 +1367,7 @@ class SagNet(Algorithm):
 
 class RSC(ERM):
     def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(RSC, self).__init__(input_shape, num_classes, num_domains, hparams)
+        super().__init__(input_shape, num_classes, num_domains, hparams)
         self.drop_f = (1 - hparams["rsc_f_drop_factor"]) * 100
         self.drop_b = (1 - hparams["rsc_b_drop_factor"]) * 100
         self.num_classes = num_classes
@@ -1437,7 +1426,7 @@ class Fish(Algorithm):
     """
 
     def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(Fish, self).__init__(input_shape, num_classes, num_domains, hparams)
+        super().__init__(input_shape, num_classes, num_domains, hparams)
         self.input_shape = input_shape
         self.num_classes = num_classes
 
@@ -1473,7 +1462,7 @@ class Fish(Algorithm):
     def update(self, x, y, **kwargs):
         self.create_clone(x[0].device)
 
-        for xi, yi in zip(x, y):
+        for xi, yi in zip(x, y, strict=False):
             loss = F.cross_entropy(self.network_inner(xi), yi)
             self.optimizer_inner.zero_grad()
             loss.backward()
@@ -1496,7 +1485,7 @@ class Fish(Algorithm):
 ##### Imported from DomainBed
 class SelfReg(ERM):
     def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(SelfReg, self).__init__(input_shape, num_classes, num_domains, hparams)
+        super().__init__(input_shape, num_classes, num_domains, hparams)
         self.num_classes = num_classes
         self.MSEloss = nn.MSELoss()
         # self.featurizer = networks.Featurizer(input_shape, self.hparams)
@@ -1599,54 +1588,7 @@ class ANDMask(ERM):
     """
 
     def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(ANDMask, self).__init__(input_shape, num_classes, num_domains, hparams)
-
-        self.tau = hparams["tau"]
-
-    def update(self, x, y, **kwargs):
-        mean_loss = 0
-        param_gradients = [[] for _ in self.network.parameters()]
-        # minibatches = (x, y)
-        for xi, yi in zip(x, y):
-            logits = self.network(xi)
-
-            env_loss = F.cross_entropy(logits, yi)
-            mean_loss += env_loss.item() / len(x)
-
-            env_grads = autograd.grad(env_loss, self.network.parameters())
-            for grads, env_grad in zip(param_gradients, env_grads):
-                grads.append(env_grad)
-
-        self.optimizer.zero_grad()
-        self.mask_grads(self.tau, param_gradients, self.network.parameters())
-        self.optimizer.step()
-
-        return {"loss": mean_loss}
-
-    def mask_grads(self, tau, gradients, params):
-
-        for param, grads in zip(params, gradients):
-            grads = torch.stack(grads, dim=0)
-            grad_signs = torch.sign(grads)
-            mask = torch.mean(grad_signs, dim=0).abs() >= self.tau
-            mask = mask.to(torch.float32)
-            avg_grad = torch.mean(grads, dim=0)
-
-            mask_t = mask.sum() / mask.numel()
-            param.grad = mask * avg_grad
-            param.grad *= 1.0 / (1e-10 + mask_t)
-
-        return 0
-
-
-class ANDMask(ERM):
-    """
-    Learning Explanations that are Hard to Vary [https://arxiv.org/abs/2009.00329]
-    AND-Mask implementation from [https://github.com/gibipara92/learning-explanations-hard-to-vary]
-    """
-
-    def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(ANDMask, self).__init__(input_shape, num_classes, num_domains, hparams)
+        super().__init__(input_shape, num_classes, num_domains, hparams)
 
         self.tau = hparams["tau"]
         self.cos = nn.CosineSimilarity(dim=0)
@@ -1655,14 +1597,14 @@ class ANDMask(ERM):
         mean_loss = 0
         param_gradients = [[] for _ in self.network.parameters()]
         # minibatches = (x, y)
-        for xi, yi in zip(x, y):
+        for xi, yi in zip(x, y, strict=False):
             logits = self.network(xi)
 
             env_loss = F.cross_entropy(logits, yi)
             mean_loss += env_loss.item() / len(x)
 
             env_grads = autograd.grad(env_loss, self.network.parameters())
-            for grads, env_grad in zip(param_gradients, env_grads):
+            for grads, env_grad in zip(param_gradients, env_grads, strict=False):
                 grads.append(env_grad)
 
         self.optimizer.zero_grad()
@@ -1673,7 +1615,7 @@ class ANDMask(ERM):
 
     def mask_grads(self, tau, gradients, params):
 
-        for param, grads in zip(params, gradients):
+        for param, grads in zip(params, gradients, strict=False):
             grads = torch.stack(grads, dim=0)
             grad_signs = torch.sign(grads)
             mask = torch.mean(grad_signs, dim=0).abs() >= self.tau
@@ -1696,7 +1638,7 @@ class ERM_GGA(Algorithm):
     """
 
     def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(ERM_GGA, self).__init__(input_shape, num_classes, num_domains, hparams)
+        super().__init__(input_shape, num_classes, num_domains, hparams)
         self.featurizer = networks.Featurizer(input_shape, self.hparams)
         self.classifier = nn.Linear(self.featurizer.n_outputs, num_classes)
         self.network = nn.Sequential(self.featurizer, self.classifier)
@@ -1743,7 +1685,9 @@ class ERM_GGA(Algorithm):
     def restore_best_weights(self):
         # Restore the best parameters
         with torch.no_grad():
-            for param, best_param in zip(self.network.parameters(), self.best_params):
+            for param, best_param in zip(
+                self.network.parameters(), self.best_params, strict=False
+            ):
                 param.data.copy_(best_param)
 
     def calculate_domain_gradients(self, x, y):
@@ -1751,7 +1695,7 @@ class ERM_GGA(Algorithm):
         Compute gradients for each domain batch.
         """
         grads_i_v = []
-        for x_i, y_i in zip(x, y):
+        for x_i, y_i in zip(x, y, strict=False):
             loss_i = F.cross_entropy(self.predict(x_i), y_i)
             grad_i = autograd.grad(loss_i, self.network.parameters(), retain_graph=True)
             grads_i_v.append(torch.cat([g.flatten() for g in grad_i]))
@@ -1777,7 +1721,7 @@ class ERM_GGA(Algorithm):
 
     def set_grads(self, new_grads):
         start = 0
-        for k, p in enumerate(self.network.parameters()):
+        for _k, p in enumerate(self.network.parameters()):
             dims = p.shape
             end = start + dims.numel()
             p.grad.data = new_grads[start:end].reshape(dims)
@@ -1785,12 +1729,15 @@ class ERM_GGA(Algorithm):
 
     def update_simulated_annealing(self, x, y, **kwargs):
         """
-        Search for better weights by adding noise and accepting them based on the improvement of
-        the minimum domain pairwise gradient cosine similarity. The criterion can change.
+        Search for better weights by adding noise and accepting them based on the
+        improvement of
+        the minimum domain pairwise gradient cosine similarity. The criterion can
+        change.
         For i in range(iterations):
             # Step 1 --> Randomly add noise to weights to model parameters
             # Step 2 --> Calculate domain grads
-            # Step 3 --> Calculate minimum pairwise cos similarity between domain grads and save
+            # Step 3 --> Calculate minimum pairwise cos similarity between domain grads
+            # and save
             # Step 4 --> Save model weights (state_dict()) if improvement
         # Step 5 --> load weights of optimal parameters
         # Step 6 --> update step
@@ -1814,7 +1761,7 @@ class ERM_GGA(Algorithm):
         search_steps = self.na
         best_search_loss = current_loss
 
-        for search_step in range(search_steps):
+        for _search_step in range(search_steps):
             # Perturb weights
             self.perturb_weights()
 
@@ -1839,7 +1786,7 @@ class ERM_GGA(Algorithm):
                 accepted_count += 1
             with torch.no_grad():
                 for param, original_param in zip(
-                    self.network.parameters(), current_params
+                    self.network.parameters(), current_params, strict=False
                 ):
                     param.data.copy_(original_param)
 
@@ -1881,7 +1828,7 @@ class GGA_L(Algorithm):
     """
 
     def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(GGA_L, self).__init__(input_shape, num_classes, num_domains, hparams)
+        super().__init__(input_shape, num_classes, num_domains, hparams)
         self.featurizer = networks.Featurizer(input_shape, self.hparams)
         self.classifier = nn.Linear(self.featurizer.n_outputs, num_classes)
         self.network = nn.Sequential(self.featurizer, self.classifier)
@@ -1917,7 +1864,9 @@ class GGA_L(Algorithm):
     def restore_best_weights(self):
         # Restore the best parameters
         with torch.no_grad():
-            for param, best_param in zip(self.network.parameters(), self.best_params):
+            for param, best_param in zip(
+                self.network.parameters(), self.best_params, strict=False
+            ):
                 param.data.copy_(best_param)
 
     def calculate_domain_gradients(self, x, y):
@@ -1925,7 +1874,7 @@ class GGA_L(Algorithm):
         Compute gradients for each domain batch.
         """
         grads_i_v = []
-        for x_i, y_i in zip(x, y):
+        for x_i, y_i in zip(x, y, strict=False):
             loss_i = F.cross_entropy(self.predict(x_i), y_i)
             grad_i = autograd.grad(loss_i, self.network.parameters(), retain_graph=True)
             grads_i_v.append(torch.cat([g.flatten() for g in grad_i]))
@@ -1952,7 +1901,7 @@ class GGA_L(Algorithm):
 
     def set_grads(self, new_grads):
         start = 0
-        for k, p in enumerate(self.network.parameters()):
+        for _k, p in enumerate(self.network.parameters()):
             dims = p.shape
             end = start + dims.numel()
             p.grad.data = new_grads[start:end].reshape(dims)

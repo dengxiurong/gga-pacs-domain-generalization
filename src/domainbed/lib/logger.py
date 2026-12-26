@@ -1,7 +1,7 @@
 """Singleton Logger"""
 
-import sys
 import logging
+import sys
 
 
 def levelize(levelname):
@@ -23,7 +23,7 @@ class ColorFormatter(logging.Formatter):
 
     def format(self, record):
         color = self.color_dic.get(record.levelname, 37)  # default white
-        record.levelname = "\033[{}m{}\033[0m".format(color, record.levelname)
+        record.levelname = f"\033[{color}m{record.levelname}\033[0m"
         return logging.Formatter.format(self, record)
 
 
@@ -92,7 +92,7 @@ class Logger(logging.Logger):
 
     def set_formats(self, formatters):
         """Set formats to every handler of logger"""
-        for handler, formatter in zip(self.handlers, formatters):
+        for handler, formatter in zip(self.handlers, formatters, strict=False):
             handler.setFormatter(formatter)
 
     def set_file_handler(self, file_path):

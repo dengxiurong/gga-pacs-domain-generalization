@@ -1,6 +1,6 @@
-import torch
 from random import shuffle
 
+import torch
 
 METHODS = {
     "agr-sum": "agreement_sum",
@@ -11,7 +11,7 @@ METHODS = {
 
 
 def get_method(method):
-    if method in METHODS.keys():
+    if method in METHODS:
         return globals()[METHODS[method]]
     else:
         raise ValueError

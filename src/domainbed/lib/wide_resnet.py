@@ -4,14 +4,10 @@
 From https://github.com/meliketoy/wide-resnet.pytorch
 """
 
-import sys
-
 import numpy as np
-import torch
-import torch.nn as nn
 import torch.nn.functional as F
-import torch.nn.init as init
-from torch.autograd import Variable
+from torch import nn
+from torch.nn import init
 
 
 def conv3x3(in_planes, out_planes, stride=1):
@@ -32,7 +28,7 @@ def conv_init(m):
 
 class wide_basic(nn.Module):
     def __init__(self, in_planes, planes, dropout_rate, stride=1):
-        super(wide_basic, self).__init__()
+        super().__init__()
         self.bn1 = nn.BatchNorm2d(in_planes)
         self.conv1 = nn.Conv2d(in_planes, planes, kernel_size=3, padding=1, bias=True)
         self.dropout = nn.Dropout(p=dropout_rate)
@@ -59,7 +55,7 @@ class Wide_ResNet(nn.Module):
     """Wide Resnet with the softmax layer chopped off"""
 
     def __init__(self, input_shape, depth, widen_factor, dropout_rate):
-        super(Wide_ResNet, self).__init__()
+        super().__init__()
         self.in_planes = 16
 
         assert (depth - 4) % 6 == 0, "Wide-resnet depth should be 6n+4"

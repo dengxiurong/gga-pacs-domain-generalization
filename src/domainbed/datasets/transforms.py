@@ -1,6 +1,5 @@
 from torchvision import transforms as T
 
-
 basic = T.Compose(
     [
         T.Resize((224, 224)),

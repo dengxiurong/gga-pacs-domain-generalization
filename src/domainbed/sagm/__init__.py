@@ -1,2 +1,9 @@
-from .sagm import SAGM, SAGM_CUSTOM
-from .scheduler import *
+from .sagm import SAGM as SAGM
+from .sagm import SAGM_CUSTOM as SAGM_CUSTOM
+from .scheduler import CosineScheduler as CosineScheduler
+from .scheduler import LinearScheduler as LinearScheduler
+from .scheduler import PolyScheduler as PolyScheduler
+from .scheduler import ProportionScheduler as ProportionScheduler
+from .scheduler import SchedulerBase as SchedulerBase
+from .scheduler import math as math
+from .scheduler import np as np

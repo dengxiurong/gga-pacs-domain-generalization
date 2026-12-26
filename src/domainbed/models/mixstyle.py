@@ -3,8 +3,9 @@ https://github.com/KaiyangZhou/mixstyle-release/blob/master/imcls/models/mixstyl
 """
 
 import random
+
 import torch
-import torch.nn as nn
+from torch import nn
 
 
 class MixStyle(nn.Module):

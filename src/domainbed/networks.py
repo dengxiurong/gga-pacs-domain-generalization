@@ -1,23 +1,20 @@
 # Copyright (c) Facebook, Inc. and its affiliates. All Rights Reserved
 
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
-import torchvision.models
 import copy
 
+import torch
+import torch.nn.functional as F
+import torchvision.models
+from torch import nn
+
 from domainbed.lib import wide_resnet
-from domainbed.models.resnet_mixstyle import (
-    resnet18_mixstyle_L234_p0d5_a0d1,
-    resnet50_mixstyle_L234_p0d5_a0d1,
-)
 
 
 class Identity(nn.Module):
     """An identity layer"""
 
     def __init__(self):
-        super(Identity, self).__init__()
+        super().__init__()
 
     def forward(self, x):
         return x
@@ -30,7 +27,7 @@ class SqueezeLastTwo(nn.Module):
     """
 
     def __init__(self):
-        super(SqueezeLastTwo, self).__init__()
+        super().__init__()
 
     def forward(self, x):
         return x.view(x.shape[0], x.shape[1])
@@ -40,7 +37,7 @@ class MLP(nn.Module):
     """Just  an MLP"""
 
     def __init__(self, n_inputs, n_outputs, hparams):
-        super(MLP, self).__init__()
+        super().__init__()
         self.input = nn.Linear(n_inputs, hparams["mlp_width"])
         self.dropout = nn.Dropout(hparams["mlp_dropout"])
         self.hiddens = nn.ModuleList(
@@ -68,7 +65,7 @@ class ResNet(torch.nn.Module):
     """ResNet with the softmax chopped off and the batchnorm frozen"""
 
     def __init__(self, input_shape, hparams, network=None):
-        super(ResNet, self).__init__()
+        super().__init__()
         if hparams["resnet18"]:
             if network is None:
                 network = torchvision.models.resnet18(pretrained=hparams["pretrained"])
@@ -131,7 +128,7 @@ class MNIST_CNN(nn.Module):
     n_outputs = 128
 
     def __init__(self, input_shape):
-        super(MNIST_CNN, self).__init__()
+        super().__init__()
         self.conv1 = nn.Conv2d(input_shape[0], 64, 3, 1, padding=1)
         self.conv2 = nn.Conv2d(64, 128, 3, stride=2, padding=1)
         self.conv3 = nn.Conv2d(128, 128, 3, 1, padding=1)
@@ -169,7 +166,7 @@ class MNIST_CNN(nn.Module):
 
 class ContextNet(nn.Module):
     def __init__(self, input_shape):
-        super(ContextNet, self).__init__()
+        super().__init__()
 
         # Keep same dimensions
         padding = (5 - 1) // 2
@@ -216,7 +213,7 @@ def Classifier(in_features, out_features, is_nonlinear=False):
 
 class WholeFish(nn.Module):
     def __init__(self, input_shape, num_classes, hparams, weights=None):
-        super(WholeFish, self).__init__()
+        super().__init__()
         featurizer = Featurizer(input_shape, hparams)
         classifier = Classifier(featurizer.n_outputs, num_classes, False)
         self.net = nn.Sequential(featurizer, classifier)

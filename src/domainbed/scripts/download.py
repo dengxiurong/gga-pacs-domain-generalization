@@ -1,16 +1,14 @@
 # Copyright (c) Facebook, Inc. and its affiliates. All Rights Reserved
 
-from torchvision.datasets import MNIST
-import xml.etree.ElementTree as ET
-from zipfile import ZipFile
 import argparse
-import tarfile
-import shutil
-import gdown
-import uuid
 import json
 import os
+import shutil
+import tarfile
+from zipfile import ZipFile
 
+import gdown
+from torchvision.datasets import MNIST
 
 # utils #######################################################################
 
@@ -94,7 +92,7 @@ def download_and_extract(url, dst, remove=True):
 
 def download_vlcs(data_dir):
     # Original URL: http://www.eecs.qmul.ac.uk/~dl307/project_iccv2017
-    full_path = stage_path(data_dir, "VLCS")
+    stage_path(data_dir, "VLCS")
 
     download_and_extract(
         "https://drive.google.com/uc?id=1skwblH1_okBwxWxmRsp9_qi15hyPpxg8",
@@ -160,8 +158,8 @@ def download_domain_net(data_dir):
     for url in urls:
         download_and_extract(url, os.path.join(full_path, url.split("/")[-1]))
 
-    with open("domainbed/misc/domain_net_duplicates.txt", "r") as f:
-        for line in f.readlines():
+    with open("domainbed/misc/domain_net_duplicates.txt") as f:
+        for line in f:
             try:
                 os.remove(os.path.join(full_path, line.strip()))
             except OSError:
@@ -211,7 +209,7 @@ def download_terra_incognita(data_dir):
     if not os.path.exists(destination_folder):
         os.mkdir(destination_folder)
 
-    with open(annotations_file, "r") as f:
+    with open(annotations_file) as f:
         data = json.load(f)
 
     category_dict = {}

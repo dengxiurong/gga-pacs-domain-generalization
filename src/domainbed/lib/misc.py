@@ -4,21 +4,19 @@
 Things that don't belong anywhere else
 """
 
+import errno
 import hashlib
+import operator
 import os
 import shutil
-import errno
+from collections import Counter, OrderedDict
 from datetime import datetime
-from collections import Counter
-from collections import OrderedDict
+from itertools import cycle
 from numbers import Number
-import operator
 
 import numpy as np
 import torch
-import torch.nn as nn
-from itertools import cycle
-import numpy as np
+from torch import nn
 
 
 def make_weights_for_balanced_classes(dataset):
@@ -61,7 +59,7 @@ def to_row(row, colwidth=10, latex=False):
 
     def format_val(x):
         if np.issubdtype(type(x), np.floating):
-            x = "{:.6f}".format(x)
+            x = f"{x:.6f}"
         return str(x).ljust(colwidth)[:colwidth]
 
     return sep.join([format_val(x) for x in row]) + " " + end_
@@ -157,7 +155,7 @@ class AverageMeter:
         self.avg = self.sum / self.count
 
     def __repr__(self):
-        return "{:.3f} (val={:.3f}, count={})".format(self.avg, self.val, self.count)
+        return f"{self.avg:.3f} (val={self.val:.3f}, count={self.count})"
 
 
 class AverageMeters:
@@ -175,7 +173,7 @@ class AverageMeters:
             getattr(self, k).update(v, n)
 
     def __repr__(self):
-        return "  ".join(["{}: {}".format(k, str(getattr(self, k))) for k in self.keys])
+        return "  ".join([f"{k}: {getattr(self, k)!s}" for k in self.keys])
 
     def get_averages(self):
         dic = {k: getattr(self, k).avg for k in self.keys}
@@ -224,14 +222,14 @@ def hash_bn(module):
             rm = m.running_mean.detach().mean().item()
             rv = m.running_var.detach().mean().item()
             summary.append((w, b, rm, rv))
-    w, b, rm, rv = [np.mean(col) for col in zip(*summary)]
+    w, b, rm, rv = [np.mean(col) for col in zip(*summary, strict=False)]
 
     return w, b, rm, rv
 
 
 def merge_dictlist(dictlist):
     """Merge list of dicts into dict of lists, by grouping same key."""
-    ret = {k: [] for k in dictlist[0].keys()}
+    ret = {k: [] for k in dictlist[0]}
     for dic in dictlist:
         for data_key, v in dic.items():
             ret[data_key].append(v)

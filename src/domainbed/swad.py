@@ -1,6 +1,8 @@
 import copy
 from collections import deque
+
 import numpy as np
+
 from domainbed.lib import swa_utils
 
 
@@ -148,7 +150,8 @@ class LossValley(SWADBase):
     def get_final_model(self):
         if not self.is_converged:
             self.evaluator.logger.error(
-                "Requested final model, but model is not yet converged; return last model instead"
+                "Requested final model, but model is not yet conv"
+                "erged; return last model instead"
             )
             return self.converge_Q[-1].cuda()
 

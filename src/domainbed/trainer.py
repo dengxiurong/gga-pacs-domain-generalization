@@ -1,22 +1,21 @@
 import collections
-import json
-import time
 import copy
+import json
 import os
+import time
 from pathlib import Path
 
 import numpy as np
 import torch
 import torch.utils.data
 
-from domainbed.datasets import get_dataset, split_dataset
 from domainbed import algorithms
-from domainbed.evaluator import Evaluator
-from domainbed.lib import misc
-from domainbed.lib import swa_utils
-from domainbed.lib.query import Q
-from domainbed.lib.fast_data_loader import InfiniteDataLoader, FastDataLoader
 from domainbed import swad as swad_module
+from domainbed.datasets import get_dataset, split_dataset
+from domainbed.evaluator import Evaluator
+from domainbed.lib import misc, swa_utils
+from domainbed.lib.fast_data_loader import FastDataLoader, InfiniteDataLoader
+from domainbed.lib.query import Q
 
 if torch.cuda.is_available():
     device = "cuda"
@@ -62,8 +61,8 @@ def train(
             val_splits.append((val_split, None))
             test_splits.append((test_split, None))
             logger.info(
-                "env %d: out (#%d) -> val (#%d) / test (#%d)"
-                % (env_i, len(out_split), len(val_split), len(test_split))
+                f"env {env_i}: out (#{len(out_split)}) -> "
+                f"val (#{len(val_split)}) / test (#{len(test_split)})"
             )
         out_splits = val_splits
 
@@ -99,7 +98,9 @@ def train(
     # calculate steps per epoch
     steps_per_epochs = [
         len(env) / batch_size
-        for (env, _), batch_size in iterator.train(zip(in_splits, batch_sizes))
+        for (env, _), batch_size in iterator.train(
+            zip(in_splits, batch_sizes, strict=False)
+        )
     ]
     steps_per_epoch = min(steps_per_epochs)
     # epoch is computed by steps_per_epoch
@@ -117,13 +118,13 @@ def train(
             num_workers=dataset.N_WORKERS,
         )
         for (env, env_weights), batch_size in iterator.train(
-            zip(in_splits, batch_sizes)
+            zip(in_splits, batch_sizes, strict=False)
         )
     ]
 
     # setup eval loaders
     eval_loaders_kwargs = []
-    for i, (env, _) in enumerate(in_splits + out_splits + test_splits):
+    for _i, (env, _) in enumerate(in_splits + out_splits + test_splits):
         batchsize = hparams["test_batchsize"]
         loader_kwargs = {
             "dataset": env,
@@ -135,10 +136,12 @@ def train(
         eval_loaders_kwargs.append(loader_kwargs)
 
     eval_weights = [None for _, weights in (in_splits + out_splits + test_splits)]
-    eval_loader_names = ["env{}_in".format(i) for i in range(len(in_splits))]
-    eval_loader_names += ["env{}_out".format(i) for i in range(len(out_splits))]
-    eval_loader_names += ["env{}_inTE".format(i) for i in range(len(test_splits))]
-    eval_meta = list(zip(eval_loader_names, eval_loaders_kwargs, eval_weights))
+    eval_loader_names = [f"env{i}_in" for i in range(len(in_splits))]
+    eval_loader_names += [f"env{i}_out" for i in range(len(out_splits))]
+    eval_loader_names += [f"env{i}_inTE" for i in range(len(test_splits))]
+    eval_meta = list(
+        zip(eval_loader_names, eval_loaders_kwargs, eval_weights, strict=False)
+    )
 
     #######################################################
     # setup algorithm (model)
@@ -153,10 +156,10 @@ def train(
     algorithm.to(device)
 
     n_params = sum([p.numel() for p in algorithm.parameters()])
-    logger.info("# of params = %d" % n_params)
+    logger.info(f"# of params = {n_params}")
 
-    train_minibatches_iterator = zip(*train_loaders)
-    checkpoint_vals = collections.defaultdict(lambda: [])
+    train_minibatches_iterator = zip(*train_loaders, strict=False)
+    checkpoint_vals = collections.defaultdict(list)
 
     #######################################################
     # start training loop
@@ -295,7 +298,7 @@ def train(
                     json.dumps(results, sort_keys=True, default=json_handler) + "\n"
                 )
 
-            checkpoint_vals = collections.defaultdict(lambda: [])
+            checkpoint_vals = collections.defaultdict(list)
 
             writer.add_scalars_with_prefix(summaries, step, f"{testenv_name}/summary/")
             writer.add_scalars_with_prefix(accuracies, step, f"{testenv_name}/all/")
@@ -305,7 +308,7 @@ def train(
                 ckpt_dir.mkdir(exist_ok=True)
 
                 test_env_str = ",".join(map(str, test_envs))
-                filename = "TE{}_{}.pth".format(test_env_str, step)
+                filename = f"TE{test_env_str}_{step}.pth"
                 if len(test_envs) > 1 and target_env is not None:
                     train_env_str = ",".join(map(str, train_envs))
                     filename = f"TE{target_env}_TR{train_env_str}_{step}.pth"
@@ -321,12 +324,12 @@ def train(
                 if not args.debug:
                     torch.save(save_dict, path)
                 else:
-                    logger.debug("DEBUG Mode -> no save (org path: %s)" % path)
+                    logger.debug(f"DEBUG Mode -> no save (org path: {path})")
 
             # swad
             if swad:
 
-                def prt_results_fn(results, avgmodel):
+                def prt_results_fn(results, avgmodel, results_keys=results_keys):
                     step_str = f" [{avgmodel.start_step}-{avgmodel.end_step}]"
                     row = misc.to_row(
                         [results[key] for key in results_keys if key in results]

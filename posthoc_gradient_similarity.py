@@ -1,8 +1,8 @@
 import csv
 import gc
 import random
-from pathlib import Path
 from itertools import combinations
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -12,7 +12,6 @@ from torch.utils.data import DataLoader, Subset
 
 from domainbed import algorithms
 from domainbed.datasets import get_dataset
-
 
 ROOT = Path("/data/GGA/results/PACS")
 OUT = ROOT / "gradient_similarity_analysis"
@@ -56,7 +55,7 @@ def save_csv(path, rows):
         raise RuntimeError(f"没有数据可保存: {path}")
 
     # 自动合并所有测试域产生的字段
-    fieldnames = list(dict.fromkeys(key for row in rows for key in row.keys()))
+    fieldnames = list(dict.fromkeys(key for row in rows for key in row))
 
     with open(path, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
@@ -96,7 +95,7 @@ def analyze_checkpoint(algorithm_name, seed, test_env):
 
     algorithm_class = algorithms.get_algorithm_class(args_dict["algorithm"])
 
-    dataset, in_splits, out_splits = get_dataset(
+    dataset, in_splits, _out_splits = get_dataset(
         test_envs, args, hparams, algorithm_class
     )
 
@@ -175,7 +174,7 @@ def analyze_checkpoint(algorithm_name, seed, test_env):
         # 逐域计算梯度
         grads = []
 
-        for env_i, x, y in zip(train_envs, xs, ys):
+        for env_i, x, y in zip(train_envs, xs, ys, strict=False):
             # 固定 Dropout 等随机操作
             gradient_seed = (
                 90000 + seed * 100000 + test_env * 1000 + batch_no * 10 + env_i
@@ -193,7 +192,7 @@ def analyze_checkpoint(algorithm_name, seed, test_env):
             flat_grad = torch.cat(
                 [
                     (torch.zeros_like(p) if g is None else g).detach().reshape(-1)
-                    for p, g in zip(params, grad_tuple)
+                    for p, g in zip(params, grad_tuple, strict=False)
                 ]
             )
 
@@ -202,7 +201,9 @@ def analyze_checkpoint(algorithm_name, seed, test_env):
         # 三组两两余弦相似度
         similarities = {}
 
-        for label, (i, j) in zip(pair_labels, combinations(range(len(grads)), 2)):
+        for label, (i, j) in zip(
+            pair_labels, combinations(range(len(grads)), 2), strict=False
+        ):
             sim = F.cosine_similarity(grads[i], grads[j], dim=0).item()
 
             similarities[label] = sim
@@ -258,7 +259,7 @@ for algorithm_name in ["ERM", "GGA"]:
 
 run_summary = []
 
-group_keys = sorted(set((r["Algorithm"], r["Seed"], r["TestEnv"]) for r in all_rows))
+group_keys = sorted({(r["Algorithm"], r["Seed"], r["TestEnv"]) for r in all_rows})
 
 # 固定记录四个域之间的全部六种可能组合
 pair_columns = [

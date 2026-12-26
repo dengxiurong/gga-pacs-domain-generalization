@@ -1,14 +1,15 @@
 # Burrowed from https://github.com/pytorch/pytorch/blob/master/torch/optim/swa_utils.py
 # modified for the DomainBed.
 import copy
+from copy import deepcopy
+
 import torch
 from torch.nn import Module
-from copy import deepcopy
 
 
 class AveragedModel(Module):
     def __init__(self, model, device=None, avg_fn=None, rm_optimizer=False):
-        super(AveragedModel, self).__init__()
+        super().__init__()
         self.start_step = -1
         self.end_step = -1
         if isinstance(model, AveragedModel):
@@ -58,7 +59,7 @@ class AveragedModel(Module):
         """
         if isinstance(model, AveragedModel):
             model = model.module
-        for p_swa, p_model in zip(self.parameters(), model.parameters()):
+        for p_swa, p_model in zip(self.parameters(), model.parameters(), strict=False):
             device = p_swa.device
             p_model_ = p_model.detach().to(device)
             if self.n_averaged == 0:
@@ -75,9 +76,8 @@ class AveragedModel(Module):
             if end_step is None:
                 end_step = step
 
-        if start_step is not None:
-            if self.n_averaged == 1:
-                self.start_step = start_step
+        if start_step is not None and self.n_averaged == 1:
+            self.start_step = start_step
 
         if end_step is not None:
             self.end_step = end_step
@@ -112,11 +112,11 @@ def update_bn(iterator, model, n_steps, device="cuda"):
 
     was_training = model.training
     model.train()
-    for module in momenta.keys():
+    for module in momenta:
         module.momentum = None
         module.num_batches_tracked *= 0
 
-    for i in range(n_steps):
+    for _i in range(n_steps):
         # batches_dictlist: [{env0_data_key: tensor, env0_...}, env1_..., ...]
         batches_dictlist = next(iterator)
         x = torch.cat([dic["x"] for dic in batches_dictlist])
@@ -124,6 +124,6 @@ def update_bn(iterator, model, n_steps, device="cuda"):
 
         model(x)
 
-    for bn_module in momenta.keys():
+    for bn_module in momenta:
         bn_module.momentum = momenta[bn_module]
     model.train(was_training)

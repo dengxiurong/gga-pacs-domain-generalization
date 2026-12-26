@@ -1,10 +1,11 @@
 # Copyright (c) Facebook, Inc. and its affiliates. All Rights Reserved
-
 import os
+from typing import ClassVar
+
 import torch
 from PIL import Image, ImageFile
-from torchvision import transforms as T
 from torch.utils.data import TensorDataset
+from torchvision import transforms as T
 from torchvision.datasets import MNIST, ImageFolder
 from torchvision.transforms.functional import rotate
 
@@ -29,7 +30,7 @@ DATASETS = [
 def get_dataset_class(dataset_name):
     """Return the dataset class with the given name."""
     if dataset_name not in globals():
-        raise NotImplementedError("Dataset not found: {}".format(dataset_name))
+        raise NotImplementedError(f"Dataset not found: {dataset_name}")
     return globals()[dataset_name]
 
 
@@ -74,12 +75,12 @@ class Debug(MultipleDomainDataset):
 
 class Debug28(Debug):
     INPUT_SHAPE = (3, 28, 28)
-    ENVIRONMENTS = ["0", "1", "2"]
+    ENVIRONMENTS: ClassVar[list[str]] = ["0", "1", "2"]
 
 
 class Debug224(Debug):
     INPUT_SHAPE = (3, 224, 224)
-    ENVIRONMENTS = ["0", "1", "2"]
+    ENVIRONMENTS: ClassVar[list[str]] = ["0", "1", "2"]
 
 
 class MultipleEnvironmentMNIST(MultipleDomainDataset):
@@ -123,10 +124,10 @@ class MultipleEnvironmentMNIST(MultipleDomainDataset):
 
 
 class ColoredMNIST(MultipleEnvironmentMNIST):
-    ENVIRONMENTS = ["+90%", "+80%", "-90%"]
+    ENVIRONMENTS: ClassVar[list[str]] = ["+90%", "+80%", "-90%"]
 
     def __init__(self, root):
-        super(ColoredMNIST, self).__init__(
+        super().__init__(
             root,
             [0.1, 0.2, 0.9],
             self.color_dataset,
@@ -163,10 +164,10 @@ class ColoredMNIST(MultipleEnvironmentMNIST):
 
 
 class RotatedMNIST(MultipleEnvironmentMNIST):
-    ENVIRONMENTS = ["0", "15", "30", "45", "60", "75"]
+    ENVIRONMENTS: ClassVar[list[str]] = ["0", "15", "30", "45", "60", "75"]
 
     def __init__(self, root):
-        super(RotatedMNIST, self).__init__(
+        super().__init__(
             root,
             [0, 15, 30, 45, 60, 75],
             self.rotate_dataset,
@@ -212,7 +213,7 @@ class MultipleEnvironmentImageFolder(MultipleDomainDataset):
 
 class VLCS(MultipleEnvironmentImageFolder):
     CHECKPOINT_FREQ = 200
-    ENVIRONMENTS = ["C", "L", "S", "V"]
+    ENVIRONMENTS: ClassVar[list[str]] = ["C", "L", "S", "V"]
 
     def __init__(self, root):
         self.dir = os.path.join(root, "VLCS/")
@@ -221,7 +222,7 @@ class VLCS(MultipleEnvironmentImageFolder):
 
 class PACS(MultipleEnvironmentImageFolder):
     CHECKPOINT_FREQ = 200
-    ENVIRONMENTS = ["A", "C", "P", "S"]
+    ENVIRONMENTS: ClassVar[list[str]] = ["A", "C", "P", "S"]
 
     def __init__(self, root):
         self.dir = os.path.join(root, "PACS/")
@@ -231,7 +232,14 @@ class PACS(MultipleEnvironmentImageFolder):
 class DomainNet(MultipleEnvironmentImageFolder):
     CHECKPOINT_FREQ = 1000
     N_STEPS = 15001
-    ENVIRONMENTS = ["clip", "info", "paint", "quick", "real", "sketch"]
+    ENVIRONMENTS: ClassVar[list[str]] = [
+        "clip",
+        "info",
+        "paint",
+        "quick",
+        "real",
+        "sketch",
+    ]
 
     def __init__(self, root):
         self.dir = os.path.join(root, "domain_net/")
@@ -240,7 +248,7 @@ class DomainNet(MultipleEnvironmentImageFolder):
 
 class OfficeHome(MultipleEnvironmentImageFolder):
     CHECKPOINT_FREQ = 200
-    ENVIRONMENTS = ["A", "C", "P", "R"]
+    ENVIRONMENTS: ClassVar[list[str]] = ["A", "C", "P", "R"]
 
     def __init__(self, root):
         self.dir = os.path.join(root, "office_home/")
@@ -249,7 +257,7 @@ class OfficeHome(MultipleEnvironmentImageFolder):
 
 class TerraIncognita(MultipleEnvironmentImageFolder):
     CHECKPOINT_FREQ = 200
-    ENVIRONMENTS = ["L100", "L38", "L43", "L46"]
+    ENVIRONMENTS: ClassVar[list[str]] = ["L100", "L38", "L43", "L46"]
 
     def __init__(self, root):
         self.dir = os.path.join(root, "terra_incognita/")

@@ -1,7 +1,9 @@
-import torch
-from .util import enable_running_stats, disable_running_stats
 import contextlib
+
+import torch
 from torch.distributed import ReduceOp
+
+from .util import disable_running_stats, enable_running_stats
 
 
 class GSAM(torch.optim.Optimizer):
@@ -18,7 +20,7 @@ class GSAM(torch.optim.Optimizer):
         **kwargs,
     ):
         defaults = dict(adaptive=adaptive, **kwargs)
-        super(GSAM, self).__init__(params, defaults)
+        super().__init__(params, defaults)
         self.model = model
         self.base_optimizer = base_optimizer
         self.param_groups = self.base_optimizer.param_groups
@@ -35,7 +37,9 @@ class GSAM(torch.optim.Optimizer):
             if hasattr(ReduceOp, "AVG"):
                 self.grad_reduce = ReduceOp.AVG
                 self.manual_average = False
-            else:  # PyTorch <= 1.11.0 does not have AVG, need to manually average across processes
+            else:
+                # PyTorch <= 1.11.0 does not have AVG, need to manually
+                # average across processes
                 self.grad_reduce = ReduceOp.SUM
                 self.manual_average = True
         elif grad_reduce.lower() == "sum":
@@ -69,7 +73,7 @@ class GSAM(torch.optim.Optimizer):
     def unperturb(self):
         for group in self.param_groups:
             for p in group["params"]:
-                if "e_w" in self.state[p].keys():
+                if "e_w" in self.state[p]:
                     p.data.sub_(self.state[p]["e_w"])
 
     @torch.no_grad()
@@ -114,11 +118,11 @@ class GSAM(torch.optim.Optimizer):
                         p.grad.div_(float(world_size))
                     else:
                         torch.distributed.all_reduce(p.grad, op=self.grad_reduce)
-        return
 
     @torch.no_grad()
     def _grad_norm(self, by=None, weight_adaptive=False):
-        # shared_device = self.param_groups[0]["params"][0].device  # put everything on the same device, in case of model parallelism
+        # shared_device = self.param_groups[0]["params"][0].device  # put everything on
+        # the same device, in case of model parallelism
         if not by:
             norm = torch.norm(
                 torch.stack(
@@ -163,7 +167,8 @@ class GSAM(torch.optim.Optimizer):
     @torch.no_grad()
     def set_closure(self, loss_fn, inputs, targets, **kwargs):
         # create self.forward_backward_func, which is a function such that
-        # self.forward_backward_func() automatically performs forward and backward passes.
+        # self.forward_backward_func() automatically performs forward and backward
+        # passes.
         # This function does not take any arguments, and the inputs and targets data
         # should be pre-set in the definition of partial-function
 

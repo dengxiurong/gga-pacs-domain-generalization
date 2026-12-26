@@ -2,10 +2,9 @@
 https://github.com/KaiyangZhou/mixstyle-release/blob/master/imcls/models/resnet_mixstyle2.py
 """
 
-import random
 import torch
-import torch.nn as nn
-import torch.utils.model_zoo as model_zoo
+from torch import nn
+from torch.utils import model_zoo
 
 from .mixstyle import MixStyle2 as MixStyle
 
@@ -104,11 +103,13 @@ class ResNet(nn.Module):
         self,
         block,
         layers,
-        mixstyle_layers=[],
+        mixstyle_layers=None,
         mixstyle_p=0.5,
         mixstyle_alpha=0.3,
         **kwargs,
     ):
+        if mixstyle_layers is None:
+            mixstyle_layers = []
         self.inplanes = 64
         super().__init__()
 
@@ -134,9 +135,7 @@ class ResNet(nn.Module):
                     "conv4_x",
                     "conv5_x",
                 ]
-            print(
-                "Insert MixStyle after the following layers: {}".format(mixstyle_layers)
-            )
+            print(f"Insert MixStyle after the following layers: {mixstyle_layers}")
         self.mixstyle_layers = mixstyle_layers
 
         self._out_features = 512 * block.expansion
@@ -161,7 +160,7 @@ class ResNet(nn.Module):
         layers = []
         layers.append(block(self.inplanes, planes, stride, downsample))
         self.inplanes = planes * block.expansion
-        for i in range(1, blocks):
+        for _i in range(1, blocks):
             layers.append(block(self.inplanes, planes))
 
         return nn.Sequential(*layers)
@@ -172,10 +171,7 @@ class ResNet(nn.Module):
                 nn.init.kaiming_normal_(m.weight, mode="fan_out", nonlinearity="relu")
                 if m.bias is not None:
                     nn.init.constant_(m.bias, 0)
-            elif isinstance(m, nn.BatchNorm2d):
-                nn.init.constant_(m.weight, 1)
-                nn.init.constant_(m.bias, 0)
-            elif isinstance(m, nn.BatchNorm1d):
+            elif isinstance(m, (nn.BatchNorm2d, nn.BatchNorm1d)):
                 nn.init.constant_(m.weight, 1)
                 nn.init.constant_(m.bias, 0)
             elif isinstance(m, nn.Linear):

@@ -2,21 +2,20 @@ import argparse
 import collections
 import random
 import sys
-import shutil
 from pathlib import Path
 
 import numpy as np
 import PIL
 import torch
 import torchvision
-from sconf import Config
 from prettytable import PrettyTable
+from sconf import Config
 
-from domainbed.datasets import get_dataset
 from domainbed import hparams_registry
+from domainbed.datasets import get_dataset
 from domainbed.lib import misc
-from domainbed.lib.writers import get_writer
 from domainbed.lib.logger import Logger
+from domainbed.lib.writers import get_writer
 from domainbed.trainer import train
 
 
@@ -151,7 +150,6 @@ def main():
     hparams["extra_search_start"] = args.extra_search_start
     hparams["extra_search_end"] = args.extra_search_end
     hparams["gga_l_gamma"] = args.gga_l_gamma
-    #
 
     if args.debug:
         logger.setLevel("DEBUG")
@@ -160,26 +158,26 @@ def main():
 
     logger.nofmt("Environment:")
     logger.nofmt("\tPython: {}".format(sys.version.split(" ")[0]))
-    logger.nofmt("\tPyTorch: {}".format(torch.__version__))
-    logger.nofmt("\tTorchvision: {}".format(torchvision.__version__))
-    logger.nofmt("\tCUDA: {}".format(torch.version.cuda))
-    logger.nofmt("\tCUDNN: {}".format(torch.backends.cudnn.version()))
-    logger.nofmt("\tNumPy: {}".format(np.__version__))
-    logger.nofmt("\tPIL: {}".format(PIL.__version__))
+    logger.nofmt(f"\tPyTorch: {torch.__version__}")
+    logger.nofmt(f"\tTorchvision: {torchvision.__version__}")
+    logger.nofmt(f"\tCUDA: {torch.version.cuda}")
+    logger.nofmt(f"\tCUDNN: {torch.backends.cudnn.version()}")
+    logger.nofmt(f"\tNumPy: {np.__version__}")
+    logger.nofmt(f"\tPIL: {PIL.__version__}")
 
     # Different to DomainBed, we support CUDA only.
     assert torch.cuda.is_available(), "CUDA is not available"
 
     logger.nofmt("Args:")
     for k, v in sorted(vars(args).items()):
-        logger.nofmt("\t{}: {}".format(k, v))
+        logger.nofmt(f"\t{k}: {v}")
 
     logger.nofmt("HParams:")
     for line in hparams.dumps().split("\n"):
         logger.nofmt("\t" + line)
 
     if args.show:
-        exit()
+        sys.exit()
 
     # seed
     random.seed(args.seed)
@@ -240,10 +238,10 @@ def main():
     # log summary table
     logger.info("=== Summary ===")
     logger.info(f"Command: {' '.join(sys.argv)}")
-    logger.info("Unique name: %s" % args.unique_name)
-    logger.info("Out path: %s" % args.out_dir)
-    logger.info("Algorithm: %s" % args.algorithm)
-    logger.info("Dataset: %s" % args.dataset)
+    logger.info(f"Unique name: {args.unique_name}")
+    logger.info(f"Out path: {args.out_dir}")
+    logger.info(f"Algorithm: {args.algorithm}")
+    logger.info(f"Dataset: {args.dataset}")
 
     selected_env_labels = []
 
