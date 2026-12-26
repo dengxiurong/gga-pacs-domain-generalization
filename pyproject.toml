@@ -6,7 +6,24 @@ build-backend = "setuptools.build_meta"
 name = "gga-pacs-domain-generalization"
 version = "0.1.0"
 description = "GGA domain generalization reproduction on PACS"
+readme = "README.md"
 requires-python = ">=3.10,<3.11"
+dependencies = [
+    "torch>=2.0.1,<2.6",
+    "torchvision>=0.15.2,<0.21",
+    "numpy>=1.23.5,<2",
+    "Pillow==10.4.0",
+    "prettytable==2.0.0",
+    "setuptools>=64,<81",
+    "sconf==0.2.3",
+    "tensorboardX==2.6.5",
+]
+
+[project.optional-dependencies]
+analysis = ["matplotlib==3.10.9"]
+download = ["gdown==3.12.2"]
+dev = ["pytest==9.2.0", "ruff==0.17.8"]
+monitor = ["tensorboard==2.21.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
