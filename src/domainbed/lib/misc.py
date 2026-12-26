@@ -4,21 +4,19 @@
 Things that don't belong anywhere else
 """
 
+import errno
 import hashlib
+import operator
 import os
 import shutil
-import errno
+from collections import Counter, OrderedDict
 from datetime import datetime
-from collections import Counter
-from collections import OrderedDict
+from itertools import cycle
 from numbers import Number
-import operator
 
 import numpy as np
 import torch
-import torch.nn as nn
-from itertools import cycle
-import numpy as np
+from torch import nn
 
 
 def make_weights_for_balanced_classes(dataset):
@@ -47,7 +45,7 @@ def seed_hash(*args):
     Derive an integer hash from all args, for use as a random seed.
     """
     args_str = str(args)
-    return int(hashlib.md5(args_str.encode("utf-8")).hexdigest(), 16) % (2 ** 31)
+    return int(hashlib.md5(args_str.encode("utf-8")).hexdigest(), 16) % (2**31)
 
 
 def to_row(row, colwidth=10, latex=False):
@@ -61,7 +59,7 @@ def to_row(row, colwidth=10, latex=False):
 
     def format_val(x):
         if np.issubdtype(type(x), np.floating):
-            x = "{:.6f}".format(x)
+            x = f"{x:.6f}"
         return str(x).ljust(colwidth)[:colwidth]
 
     return sep.join([format_val(x) for x in row]) + " " + end_
@@ -91,17 +89,16 @@ def split_meta_train_test(minibatches, num_meta_test=1):
     perm = torch.randperm(n_domains).tolist()
     pairs = []
 
-    meta_train = perm[:(n_domains-num_meta_test)]
+    meta_train = perm[: (n_domains - num_meta_test)]
     meta_test = perm[-num_meta_test:]
 
+    for i, j in zip(meta_train, cycle(meta_test)):
+        xi, yi = minibatches[i][0], minibatches[i][1]
+        xj, yj = minibatches[j][0], minibatches[j][1]
+        # print(yi)
 
-    for i,j in zip(meta_train, cycle(meta_test)):
-         xi, yi = minibatches[i][0], minibatches[i][1]
-         xj, yj = minibatches[j][0], minibatches[j][1]
-         # print(yi)
-
-         min_n = min(len(xi), len(xj))
-         pairs.append(((xi[:min_n], yi[:min_n]), (xj[:min_n], yj[:min_n])))
+        min_n = min(len(xi), len(xj))
+        pairs.append(((xi[:min_n], yi[:min_n]), (xj[:min_n], yj[:min_n])))
 
     return pairs
 
@@ -127,10 +124,14 @@ class SplitIterator:
         self.test_envs = test_envs
 
     def train(self, iterable, index=False):
-        return index_conditional_iterate(lambda idx: idx in self.test_envs, iterable, index)
+        return index_conditional_iterate(
+            lambda idx: idx in self.test_envs, iterable, index
+        )
 
     def test(self, iterable, index=False):
-        return index_conditional_iterate(lambda idx: idx not in self.test_envs, iterable, index)
+        return index_conditional_iterate(
+            lambda idx: idx not in self.test_envs, iterable, index
+        )
 
 
 class AverageMeter:
@@ -154,7 +155,7 @@ class AverageMeter:
         self.avg = self.sum / self.count
 
     def __repr__(self):
-        return "{:.3f} (val={:.3f}, count={})".format(self.avg, self.val, self.count)
+        return f"{self.avg:.3f} (val={self.val:.3f}, count={self.count})"
 
 
 class AverageMeters:
@@ -172,7 +173,7 @@ class AverageMeters:
             getattr(self, k).update(v, n)
 
     def __repr__(self):
-        return "  ".join(["{}: {}".format(k, str(getattr(self, k))) for k in self.keys])
+        return "  ".join([f"{k}: {getattr(self, k)!s}" for k in self.keys])
 
     def get_averages(self):
         dic = {k: getattr(self, k).avg for k in self.keys}
@@ -221,14 +222,14 @@ def hash_bn(module):
             rm = m.running_mean.detach().mean().item()
             rv = m.running_var.detach().mean().item()
             summary.append((w, b, rm, rv))
-    w, b, rm, rv = [np.mean(col) for col in zip(*summary)]
+    w, b, rm, rv = [np.mean(col) for col in zip(*summary, strict=False)]
 
     return w, b, rm, rv
 
 
 def merge_dictlist(dictlist):
     """Merge list of dicts into dict of lists, by grouping same key."""
-    ret = {k: [] for k in dictlist[0].keys()}
+    ret = {k: [] for k in dictlist[0]}
     for dic in dictlist:
         for data_key, v in dic.items():
             ret[data_key].append(v)

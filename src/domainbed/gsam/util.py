@@ -1,6 +1,5 @@
-import torch
-import torch.nn as nn
 from torch.nn.modules.batchnorm import _BatchNorm
+
 
 def disable_running_stats(model):
     def _disable(module):
@@ -9,6 +8,7 @@ def disable_running_stats(model):
             module.momentum = 0
 
     model.apply(_disable)
+
 
 def enable_running_stats(model):
     def _enable(module):

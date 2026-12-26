@@ -51,9 +51,9 @@ def hashable(obj):
         return json.dumps({"_": obj}, sort_keys=True)
 
 
-class Q(object):
+class Q:
     def __init__(self, list_):
-        super(Q, self).__init__()
+        super().__init__()
         self._list = list_
 
     def __len__(self):
@@ -173,7 +173,9 @@ class Q(object):
 
     def sorted(self, key=None, reverse=False):
         if key is None:
-            key = lambda x: x
+
+            def key(x):
+                return x
 
         def key2(x):
             x = key(x)

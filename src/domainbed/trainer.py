@@ -1,22 +1,21 @@
 import collections
-import json
-import time
 import copy
+import json
 import os
+import time
 from pathlib import Path
 
 import numpy as np
 import torch
 import torch.utils.data
 
-from domainbed.datasets import get_dataset, split_dataset
 from domainbed import algorithms
-from domainbed.evaluator import Evaluator
-from domainbed.lib import misc
-from domainbed.lib import swa_utils
-from domainbed.lib.query import Q
-from domainbed.lib.fast_data_loader import InfiniteDataLoader, FastDataLoader
 from domainbed import swad as swad_module
+from domainbed.datasets import get_dataset, split_dataset
+from domainbed.evaluator import Evaluator
+from domainbed.lib import misc, swa_utils
+from domainbed.lib.fast_data_loader import FastDataLoader, InfiniteDataLoader
+from domainbed.lib.query import Q
 
 if torch.cuda.is_available():
     device = "cuda"
@@ -30,7 +29,9 @@ def json_handler(v):
     raise TypeError(f"`{type(v)}` is not JSON Serializable")
 
 
-def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, target_env=None):
+def train(
+    test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, target_env=None
+):
     # Normalize a single test environment index to a list.
     if not isinstance(test_envs, (list, tuple)):
         test_envs = [test_envs]
@@ -42,7 +43,9 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
     #######################################################
     args.real_test_envs = test_envs  # for log
     algorithm_class = algorithms.get_algorithm_class(args.algorithm)
-    dataset, in_splits, out_splits = get_dataset(test_envs, args, hparams, algorithm_class)
+    dataset, in_splits, out_splits = get_dataset(
+        test_envs, args, hparams, algorithm_class
+    )
     test_splits = []
     if hparams.indomain_test > 0.0:
         logger.info("!!! In-domain test mode On !!!")
@@ -58,8 +61,8 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
             val_splits.append((val_split, None))
             test_splits.append((test_split, None))
             logger.info(
-                "env %d: out (#%d) -> val (#%d) / test (#%d)"
-                % (env_i, len(out_split), len(val_split), len(test_split))
+                f"env {env_i}: out (#{len(out_split)}) -> "
+                f"val (#{len(val_split)}) / test (#{len(test_split)})"
             )
         out_splits = val_splits
 
@@ -71,7 +74,9 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
         testenv_name = "te_" + "_".join(testenv_properties)
 
     logger.info(
-        "Testenv name escaping {} -> {}".format(testenv_name, testenv_name.replace(".", ""))
+        "Testenv name escaping {} -> {}".format(
+            testenv_name, testenv_name.replace(".", "")
+        )
     )
     testenv_name = testenv_name.replace(".", "")
     logger.info(f"Test envs = {test_envs}, name = {testenv_name}")
@@ -86,17 +91,23 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
     batch_sizes[test_envs] = 0
     batch_sizes = batch_sizes.tolist()
 
-    logger.info(f"Batch sizes for each domain: {batch_sizes} (total={sum(batch_sizes)})")
+    logger.info(
+        f"Batch sizes for each domain: {batch_sizes} (total={sum(batch_sizes)})"
+    )
 
     # calculate steps per epoch
     steps_per_epochs = [
         len(env) / batch_size
-        for (env, _), batch_size in iterator.train(zip(in_splits, batch_sizes))
+        for (env, _), batch_size in iterator.train(
+            zip(in_splits, batch_sizes, strict=False)
+        )
     ]
     steps_per_epoch = min(steps_per_epochs)
     # epoch is computed by steps_per_epoch
     prt_steps = ", ".join([f"{step:.2f}" for step in steps_per_epochs])
-    logger.info(f"steps-per-epoch for each domain: {prt_steps} -> min = {steps_per_epoch:.2f}")
+    logger.info(
+        f"steps-per-epoch for each domain: {prt_steps} -> min = {steps_per_epoch:.2f}"
+    )
 
     # setup loaders
     train_loaders = [
@@ -106,26 +117,31 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
             batch_size=batch_size,
             num_workers=dataset.N_WORKERS,
         )
-        for (env, env_weights), batch_size in iterator.train(zip(in_splits, batch_sizes))
+        for (env, env_weights), batch_size in iterator.train(
+            zip(in_splits, batch_sizes, strict=False)
+        )
     ]
-
-
-
 
     # setup eval loaders
     eval_loaders_kwargs = []
-    for i, (env, _) in enumerate(in_splits + out_splits + test_splits):
+    for _i, (env, _) in enumerate(in_splits + out_splits + test_splits):
         batchsize = hparams["test_batchsize"]
-        loader_kwargs = {"dataset": env, "batch_size": batchsize, "num_workers": dataset.N_WORKERS}
+        loader_kwargs = {
+            "dataset": env,
+            "batch_size": batchsize,
+            "num_workers": dataset.N_WORKERS,
+        }
         if args.prebuild_loader:
             loader_kwargs = FastDataLoader(**loader_kwargs)
         eval_loaders_kwargs.append(loader_kwargs)
 
     eval_weights = [None for _, weights in (in_splits + out_splits + test_splits)]
-    eval_loader_names = ["env{}_in".format(i) for i in range(len(in_splits))]
-    eval_loader_names += ["env{}_out".format(i) for i in range(len(out_splits))]
-    eval_loader_names += ["env{}_inTE".format(i) for i in range(len(test_splits))]
-    eval_meta = list(zip(eval_loader_names, eval_loaders_kwargs, eval_weights))
+    eval_loader_names = [f"env{i}_in" for i in range(len(in_splits))]
+    eval_loader_names += [f"env{i}_out" for i in range(len(out_splits))]
+    eval_loader_names += [f"env{i}_inTE" for i in range(len(test_splits))]
+    eval_meta = list(
+        zip(eval_loader_names, eval_loaders_kwargs, eval_weights, strict=False)
+    )
 
     #######################################################
     # setup algorithm (model)
@@ -140,10 +156,10 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
     algorithm.to(device)
 
     n_params = sum([p.numel() for p in algorithm.parameters()])
-    logger.info("# of params = %d" % n_params)
+    logger.info(f"# of params = {n_params}")
 
-    train_minibatches_iterator = zip(*train_loaders)
-    checkpoint_vals = collections.defaultdict(lambda: [])
+    train_minibatches_iterator = zip(*train_loaders, strict=False)
+    checkpoint_vals = collections.defaultdict(list)
 
     #######################################################
     # start training loop
@@ -179,7 +195,8 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
 
         # to device
         batches = {
-            key: [tensor.to(device) for tensor in tensorlist] for key, tensorlist in batches.items()
+            key: [tensor.to(device) for tensor in tensorlist]
+            for key, tensorlist in batches.items()
         }
 
         inputs = {**batches, "step": step}
@@ -196,18 +213,18 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
             _grad_diag_start_time = time.time()
 
             grad_diag_vals = algorithm.gradient_similarity_diagnostic(
-                batches["x"],
-                batches["y"]
+                batches["x"], batches["y"]
             )
 
             grad_diag_time = time.time() - _grad_diag_start_time
 
-
-        if (args.algorithm in ["ERM_GGA"] and
-                (hparams["start_step"] <= step <= hparams["end_step"] or (hparams["extra_search"] ==
-                                                                          "y" and hparams["extra_search_start"]
-                                                                          <= step <= hparams["extra_search_end"]))):
-
+        if args.algorithm in ["ERM_GGA"] and (
+            hparams["start_step"] <= step <= hparams["end_step"]
+            or (
+                hparams["extra_search"] == "y"
+                and hparams["extra_search_start"] <= step <= hparams["extra_search_end"]
+            )
+        ):
             step_vals = algorithm.update_simulated_annealing(**inputs)
 
         elif args.algorithm in ["GGA_L"]:
@@ -216,31 +233,23 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
         else:
             step_vals = algorithm.update(**inputs)
         if grad_diag_vals:
-
             writer.add_scalars_with_prefix(
-                grad_diag_vals,
-                step,
-                f"{testenv_name}/gradient_diagnostics/"
+                grad_diag_vals, step, f"{testenv_name}/gradient_diagnostics/"
             )
 
-            diagnostic_path = (
-                args.out_dir / "gradient_diagnostics.jsonl"
-            )
+            diagnostic_path = args.out_dir / "gradient_diagnostics.jsonl"
 
             diagnostic_record = {
                 "step": int(step),
                 "testenv_name": str(testenv_name),
                 "diagnostic_time_sec": float(grad_diag_time),
-                **grad_diag_vals
+                **grad_diag_vals,
             }
 
             with open(diagnostic_path, "a") as diagnostic_file:
                 diagnostic_file.write(
-                    json.dumps(
-                        diagnostic_record,
-                        sort_keys=True,
-                        default=json_handler
-                    ) + "\n"
+                    json.dumps(diagnostic_record, sort_keys=True, default=json_handler)
+                    + "\n"
                 )
 
         for key, val in step_vals.items():
@@ -265,7 +274,11 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
             results["eval_time"] = time.time() - eval_start_time
 
             # results = (epochs, loss, step, step_time)
-            results_keys = list(summaries.keys()) + sorted(accuracies.keys()) + list(results.keys())
+            results_keys = (
+                list(summaries.keys())
+                + sorted(accuracies.keys())
+                + list(results.keys())
+            )
             # merge results
             results.update(summaries)
             results.update(accuracies)
@@ -281,9 +294,11 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
             results.update({"hparams": dict(hparams), "args": vars(args)})
 
             with open(epochs_path, "a") as f:
-                f.write(json.dumps(results, sort_keys=True, default=json_handler) + "\n")
+                f.write(
+                    json.dumps(results, sort_keys=True, default=json_handler) + "\n"
+                )
 
-            checkpoint_vals = collections.defaultdict(lambda: [])
+            checkpoint_vals = collections.defaultdict(list)
 
             writer.add_scalars_with_prefix(summaries, step, f"{testenv_name}/summary/")
             writer.add_scalars_with_prefix(accuracies, step, f"{testenv_name}/all/")
@@ -293,7 +308,7 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
                 ckpt_dir.mkdir(exist_ok=True)
 
                 test_env_str = ",".join(map(str, test_envs))
-                filename = "TE{}_{}.pth".format(test_env_str, step)
+                filename = f"TE{test_env_str}_{step}.pth"
                 if len(test_envs) > 1 and target_env is not None:
                     train_env_str = ",".join(map(str, train_envs))
                     filename = f"TE{target_env}_TR{train_env_str}_{step}.pth"
@@ -309,17 +324,23 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
                 if not args.debug:
                     torch.save(save_dict, path)
                 else:
-                    logger.debug("DEBUG Mode -> no save (org path: %s)" % path)
+                    logger.debug(f"DEBUG Mode -> no save (org path: {path})")
 
             # swad
             if swad:
-                def prt_results_fn(results, avgmodel):
+
+                def prt_results_fn(results, avgmodel, results_keys=results_keys):
                     step_str = f" [{avgmodel.start_step}-{avgmodel.end_step}]"
-                    row = misc.to_row([results[key] for key in results_keys if key in results])
+                    row = misc.to_row(
+                        [results[key] for key in results_keys if key in results]
+                    )
                     logger.info(row + step_str)
 
                 swad.update_and_evaluate(
-                    swad_algorithm, results["train_out"], results["tr_outloss"], prt_results_fn
+                    swad_algorithm,
+                    results["train_out"],
+                    results["tr_outloss"],
+                    prt_results_fn,
                 )
 
                 if hasattr(swad, "dead_valley") and swad.dead_valley:
@@ -370,7 +391,10 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
         start = swad_algorithm.start_step
         end = swad_algorithm.end_step
         step_str = f" [{start}-{end}]  (N={swad_algorithm.n_averaged})"
-        row = misc.to_row([results[key] for key in results_keys if key in results]) + step_str
+        row = (
+            misc.to_row([results[key] for key in results_keys if key in results])
+            + step_str
+        )
         logger.info(row)
 
         ret["SWAD"] = results["test_in"]
@@ -381,7 +405,10 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
 
     # remove custom model weights before returning
     # Specify the path of the file to be deleted
-    file_paths = [hparams["logdir"] / 'network_start.pt', hparams["logdir"] / "network_best.pt" ]
+    file_paths = [
+        hparams["logdir"] / "network_start.pt",
+        hparams["logdir"] / "network_best.pt",
+    ]
     # Check if the file exists before attempting to delete it
     for file in file_paths:
         if os.path.exists(file):

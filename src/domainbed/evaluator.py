@@ -1,7 +1,8 @@
 import collections
+
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
+
 from domainbed.lib.fast_data_loader import FastDataLoader
 
 if torch.cuda.is_available():
@@ -18,7 +19,7 @@ def accuracy_from_loader(algorithm, loader, weights, debug=False):
 
     algorithm.eval()
 
-    for i, batch in enumerate(loader):
+    for _i, batch in enumerate(loader):
         x = batch["x"].to(device)
         y = batch["y"].to(device)
 
@@ -63,7 +64,14 @@ def accuracy(algorithm, loader_kwargs, weights, **kwargs):
 
 class Evaluator:
     def __init__(
-        self, test_envs, eval_meta, n_envs, logger, evalmode="fast", debug=False, target_env=None
+        self,
+        test_envs,
+        eval_meta,
+        n_envs,
+        logger,
+        evalmode="fast",
+        debug=False,
+        target_env=None,
     ):
         all_envs = list(range(n_envs))
         train_envs = sorted(set(all_envs) - set(test_envs))
@@ -79,7 +87,7 @@ class Evaluator:
             self.set_target_env(target_env)
 
     def set_target_env(self, target_env):
-        """When len(test_envs) == 2, you can specify target env for computing exact test acc."""
+        """Set the target environment for exact test accuracy."""
         self.test_envs = [target_env]
 
     def evaluate(self, algorithm, ret_losses=False):
@@ -101,7 +109,11 @@ class Evaluator:
             env_name, inout = name.split("_")
             env_num = int(env_name[3:])
 
-            skip_eval = self.evalmode == "fast" and inout == "in" and env_num not in self.test_envs
+            skip_eval = (
+                self.evalmode == "fast"
+                and inout == "in"
+                and env_num not in self.test_envs
+            )
             if skip_eval:
                 continue
 

@@ -1,24 +1,24 @@
-import torch
 from random import shuffle
 
+import torch
 
 METHODS = {
-    'agr-sum': 'agreement_sum',
-    'agr-rand': 'agreement_rand',
-    'pcgrad': 'pcgrad',
-    'sum': 'simple_sum'
+    "agr-sum": "agreement_sum",
+    "agr-rand": "agreement_rand",
+    "pcgrad": "pcgrad",
+    "sum": "simple_sum",
 }
 
 
 def get_method(method):
-    if method in METHODS.keys():
+    if method in METHODS:
         return globals()[METHODS[method]]
     else:
         raise ValueError
 
 
 def agreement_sum(domain_grads):
-    """ Agr-Sum consensus strategy."""
+    """Agr-Sum consensus strategy."""
 
     # Compute agreement mask
     agr_mask = agreement_mask(domain_grads)
@@ -31,7 +31,7 @@ def agreement_sum(domain_grads):
 
 
 def agreement_rand(domain_grads):
-    """ Agr-Rand consensus strategy. """
+    """Agr-Rand consensus strategy."""
 
     # Compute agreement mask
     agr_mask = agreement_mask(domain_grads)
@@ -51,16 +51,18 @@ def agreement_rand(domain_grads):
 
     return new_grads
 
+
 def simple_sum(domain_grads):
-    """ Simple summation consensus strategy. """
+    """Simple summation consensus strategy."""
 
     # Sum components with same sign
     new_grads = torch.stack(domain_grads).sum(0)
 
     return new_grads
 
+
 def pcgrad(domain_grads):
-    """ Projecting conflicting gradients (PCGrad). """
+    """Projecting conflicting gradients (PCGrad)."""
 
     task_order = list(range(len(domain_grads)))
 
@@ -71,7 +73,6 @@ def pcgrad(domain_grads):
     grad_pc = [g.clone() for g in domain_grads]
 
     for i in task_order:
-
         # Run other tasks
         other_tasks = [j for j in task_order if j != i]
 
@@ -82,7 +83,7 @@ def pcgrad(domain_grads):
             inner_prod = torch.dot(grad_pc[i], grad_j)
             if inner_prod < 0:
                 # Sustract conflicting component
-                grad_pc[i] -= inner_prod / (grad_j ** 2).sum() * grad_j
+                grad_pc[i] -= inner_prod / (grad_j**2).sum() * grad_j
 
     # Sum task gradients
     new_grads = torch.stack(grad_pc).sum(0)
@@ -91,7 +92,7 @@ def pcgrad(domain_grads):
 
 
 def agreement_mask(domain_grads):
-    """ Agreement mask. """
+    """Agreement mask."""
 
     grad_sign = torch.stack([torch.sign(g) for g in domain_grads])
 
