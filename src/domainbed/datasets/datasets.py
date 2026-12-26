@@ -97,9 +97,13 @@ class MultipleEnvironmentMNIST(MultipleDomainDataset):
         original_dataset_tr = MNIST(root, train=True, download=True)
         original_dataset_te = MNIST(root, train=False, download=True)
 
-        original_images = torch.cat((original_dataset_tr.data, original_dataset_te.data))
+        original_images = torch.cat(
+            (original_dataset_tr.data, original_dataset_te.data)
+        )
 
-        original_labels = torch.cat((original_dataset_tr.targets, original_dataset_te.targets))
+        original_labels = torch.cat(
+            (original_dataset_tr.targets, original_dataset_te.targets)
+        )
 
         shuffle = torch.randperm(len(original_images))
 
@@ -139,7 +143,9 @@ class ColoredMNIST(MultipleEnvironmentMNIST):
         labels = self.torch_xor_(labels, self.torch_bernoulli_(0.25, len(labels)))
 
         # Assign a color based on the label; flip the color with probability e
-        colors = self.torch_xor_(labels, self.torch_bernoulli_(environment, len(labels)))
+        colors = self.torch_xor_(
+            labels, self.torch_bernoulli_(environment, len(labels))
+        )
         images = torch.stack([images, images], dim=1)
         # Apply the color to the image by zeroing out the other color channel
         images[torch.tensor(range(len(images))), (1 - colors).long(), :, :] *= 0

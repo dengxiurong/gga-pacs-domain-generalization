@@ -5,7 +5,18 @@ from torch.distributed import ReduceOp
 
 
 class SAGM(torch.optim.Optimizer):
-    def __init__(self, params, base_optimizer, model, alpha, rho_scheduler, adaptive=False, perturb_eps=1e-12, grad_reduce='mean', **kwargs):
+    def __init__(
+        self,
+        params,
+        base_optimizer,
+        model,
+        alpha,
+        rho_scheduler,
+        adaptive=False,
+        perturb_eps=1e-12,
+        grad_reduce="mean",
+        **kwargs,
+    ):
         defaults = dict(adaptive=adaptive, **kwargs)
         super(SAGM, self).__init__(params, defaults)
         self.model = model
@@ -18,21 +29,21 @@ class SAGM(torch.optim.Optimizer):
 
         # initialize self.rho_t
         self.update_rho_t()
-        
+
         # set up reduction for gradient across workers
-        if grad_reduce.lower() == 'mean':
-            if hasattr(ReduceOp, 'AVG'):
+        if grad_reduce.lower() == "mean":
+            if hasattr(ReduceOp, "AVG"):
                 self.grad_reduce = ReduceOp.AVG
                 self.manual_average = False
-            else: # PyTorch <= 1.11.0 does not have AVG, need to manually average across processes
+            else:  # PyTorch <= 1.11.0 does not have AVG, need to manually average across processes
                 self.grad_reduce = ReduceOp.SUM
                 self.manual_average = True
-        elif grad_reduce.lower() == 'sum':
+        elif grad_reduce.lower() == "sum":
             self.grad_reduce = ReduceOp.SUM
             self.manual_average = False
         else:
             raise ValueError('"grad_reduce" should be one of ["mean", "sum"].')
-    
+
     @torch.no_grad()
     def update_rho_t(self):
         self.rho_t = self.rho_scheduler.step()
@@ -40,41 +51,44 @@ class SAGM(torch.optim.Optimizer):
 
     @torch.no_grad()
     def perturb_weights(self, rho=0.0):
-        grad_norm = self._grad_norm( weight_adaptive = self.adaptive )
+        grad_norm = self._grad_norm(weight_adaptive=self.adaptive)
         for group in self.param_groups:
-            scale = (rho / (grad_norm + self.perturb_eps) - self.alpha)
+            scale = rho / (grad_norm + self.perturb_eps) - self.alpha
 
             for p in group["params"]:
-                if p.grad is None: continue
+                if p.grad is None:
+                    continue
                 self.state[p]["old_g"] = p.grad.data.clone()
                 e_w = p.grad * scale.to(p)
                 if self.adaptive:
                     e_w *= torch.pow(p, 2)
                 p.add_(e_w)  # climb to the local maximum "w + e(w)"
-                self.state[p]['e_w'] = e_w
-                
+                self.state[p]["e_w"] = e_w
+
     @torch.no_grad()
     def unperturb(self):
         for group in self.param_groups:
-            for p in group['params']:
-                if 'e_w' in self.state[p].keys():
-                    p.data.sub_(self.state[p]['e_w'])
+            for p in group["params"]:
+                if "e_w" in self.state[p].keys():
+                    p.data.sub_(self.state[p]["e_w"])
 
     @torch.no_grad()
     def gradient_decompose(self, alpha=0.0):
 
         for group in self.param_groups:
-            for p in group['params']:
-                if p.grad is None: continue
-                sam_grad = self.state[p]['old_g'] * 0.5 - p.grad * 0.5
+            for p in group["params"]:
+                if p.grad is None:
+                    continue
+                sam_grad = self.state[p]["old_g"] * 0.5 - p.grad * 0.5
                 p.grad.data.add_(sam_grad)
 
     @torch.no_grad()
     def _sync_grad(self):
-        if torch.distributed.is_initialized(): # synchronize final gardients
+        if torch.distributed.is_initialized():  # synchronize final gardients
             for group in self.param_groups:
-                for p in group['params']:
-                    if p.grad is None: continue
+                for p in group["params"]:
+                    if p.grad is None:
+                        continue
                     if self.manual_average:
                         torch.distributed.all_reduce(p.grad, op=self.grad_reduce)
                         world_size = torch.distributed.get_world_size()
@@ -85,27 +99,36 @@ class SAGM(torch.optim.Optimizer):
 
     @torch.no_grad()
     def _grad_norm(self, by=None, weight_adaptive=False):
-        #shared_device = self.param_groups[0]["params"][0].device  # put everything on the same device, in case of model parallelism
+        # shared_device = self.param_groups[0]["params"][0].device  # put everything on the same device, in case of model parallelism
         if not by:
-
             norm = torch.norm(
-                    torch.stack([
-                        ( (torch.abs(p.data) if weight_adaptive else 1.0) * p.grad).norm(p=2)
-                        for group in self.param_groups for p in group["params"]
+                torch.stack(
+                    [
+                        ((torch.abs(p.data) if weight_adaptive else 1.0) * p.grad).norm(
+                            p=2
+                        )
+                        for group in self.param_groups
+                        for p in group["params"]
                         if p.grad is not None
-                    ]),
-                    p=2
-               )
+                    ]
+                ),
+                p=2,
+            )
 
         else:
-
             norm = torch.norm(
-                torch.stack([
-                    ( (torch.abs(p.data) if weight_adaptive else 1.0) * self.state[p][by]).norm(p=2)
-                    for group in self.param_groups for p in group["params"]
-                    if p.grad is not None
-                ]),
-                p=2
+                torch.stack(
+                    [
+                        (
+                            (torch.abs(p.data) if weight_adaptive else 1.0)
+                            * self.state[p][by]
+                        ).norm(p=2)
+                        for group in self.param_groups
+                        for p in group["params"]
+                        if p.grad is not None
+                    ]
+                ),
+                p=2,
             )
 
         return norm
@@ -117,7 +140,7 @@ class SAGM(torch.optim.Optimizer):
     def load_state_dict(self, state_dict):
         super().load_state_dict(state_dict)
         self.base_optimizer.param_groups = self.param_groups
-        
+
     def maybe_no_sync(self):
         if torch.distributed.is_initialized():
             return self.model.no_sync()
@@ -168,9 +191,9 @@ class SAGM(torch.optim.Optimizer):
 
             # unperturb
             self.unperturb()
-            
+
         # synchronize gradients across workers
-        self._sync_grad()    
+        self._sync_grad()
 
         # update with new directions
         self.base_optimizer.step()
@@ -182,8 +205,18 @@ class SAGM(torch.optim.Optimizer):
 
 
 class SAGM_CUSTOM(torch.optim.Optimizer):
-    def __init__(self, params, base_optimizer, model, alpha, rho_scheduler, adaptive=False, perturb_eps=1e-12,
-                 grad_reduce='mean', **kwargs):
+    def __init__(
+        self,
+        params,
+        base_optimizer,
+        model,
+        alpha,
+        rho_scheduler,
+        adaptive=False,
+        perturb_eps=1e-12,
+        grad_reduce="mean",
+        **kwargs,
+    ):
         defaults = dict(adaptive=adaptive, **kwargs)
         super(SAGM_CUSTOM, self).__init__(params, defaults)
         self.model = model
@@ -198,14 +231,14 @@ class SAGM_CUSTOM(torch.optim.Optimizer):
         self.update_rho_t()
 
         # set up reduction for gradient across workers
-        if grad_reduce.lower() == 'mean':
-            if hasattr(ReduceOp, 'AVG'):
+        if grad_reduce.lower() == "mean":
+            if hasattr(ReduceOp, "AVG"):
                 self.grad_reduce = ReduceOp.AVG
                 self.manual_average = False
             else:  # PyTorch <= 1.11.0 does not have AVG, need to manually average across processes
                 self.grad_reduce = ReduceOp.SUM
                 self.manual_average = True
-        elif grad_reduce.lower() == 'sum':
+        elif grad_reduce.lower() == "sum":
             self.grad_reduce = ReduceOp.SUM
             self.manual_average = False
         else:
@@ -220,39 +253,42 @@ class SAGM_CUSTOM(torch.optim.Optimizer):
     def perturb_weights(self, rho=0.0):
         grad_norm = self._grad_norm(weight_adaptive=self.adaptive)
         for group in self.param_groups:
-            scale = (rho / (grad_norm + self.perturb_eps) - self.alpha)
+            scale = rho / (grad_norm + self.perturb_eps) - self.alpha
 
             for p in group["params"]:
-                if p.grad is None: continue
+                if p.grad is None:
+                    continue
                 self.state[p]["old_g"] = p.grad.data.clone()
                 e_w = p.grad * scale.to(p)
                 if self.adaptive:
                     e_w *= torch.pow(p, 2)
                 p.add_(e_w)  # climb to the local maximum "w + e(w)"
-                self.state[p]['e_w'] = e_w
+                self.state[p]["e_w"] = e_w
 
     @torch.no_grad()
     def unperturb(self):
         for group in self.param_groups:
-            for p in group['params']:
-                if 'e_w' in self.state[p].keys():
-                    p.data.sub_(self.state[p]['e_w'])
+            for p in group["params"]:
+                if "e_w" in self.state[p].keys():
+                    p.data.sub_(self.state[p]["e_w"])
 
     @torch.no_grad()
     def gradient_decompose(self, alpha=0.0):
 
         for group in self.param_groups:
-            for p in group['params']:
-                if p.grad is None: continue
-                sam_grad = self.state[p]['old_g'] * 0.5 - p.grad * 0.5
+            for p in group["params"]:
+                if p.grad is None:
+                    continue
+                sam_grad = self.state[p]["old_g"] * 0.5 - p.grad * 0.5
                 p.grad.data.add_(sam_grad)
 
     @torch.no_grad()
     def _sync_grad(self):
         if torch.distributed.is_initialized():  # synchronize final gardients
             for group in self.param_groups:
-                for p in group['params']:
-                    if p.grad is None: continue
+                for p in group["params"]:
+                    if p.grad is None:
+                        continue
                     if self.manual_average:
                         torch.distributed.all_reduce(p.grad, op=self.grad_reduce)
                         world_size = torch.distributed.get_world_size()
@@ -265,25 +301,34 @@ class SAGM_CUSTOM(torch.optim.Optimizer):
     def _grad_norm(self, by=None, weight_adaptive=False):
         # shared_device = self.param_groups[0]["params"][0].device  # put everything on the same device, in case of model parallelism
         if not by:
-
             norm = torch.norm(
-                torch.stack([
-                    ((torch.abs(p.data) if weight_adaptive else 1.0) * p.grad).norm(p=2)
-                    for group in self.param_groups for p in group["params"]
-                    if p.grad is not None
-                ]),
-                p=2
+                torch.stack(
+                    [
+                        ((torch.abs(p.data) if weight_adaptive else 1.0) * p.grad).norm(
+                            p=2
+                        )
+                        for group in self.param_groups
+                        for p in group["params"]
+                        if p.grad is not None
+                    ]
+                ),
+                p=2,
             )
 
         else:
-
             norm = torch.norm(
-                torch.stack([
-                    ((torch.abs(p.data) if weight_adaptive else 1.0) * self.state[p][by]).norm(p=2)
-                    for group in self.param_groups for p in group["params"]
-                    if p.grad is not None
-                ]),
-                p=2
+                torch.stack(
+                    [
+                        (
+                            (torch.abs(p.data) if weight_adaptive else 1.0)
+                            * self.state[p][by]
+                        ).norm(p=2)
+                        for group in self.param_groups
+                        for p in group["params"]
+                        if p.grad is not None
+                    ]
+                ),
+                p=2,
             )
 
         return norm
@@ -321,7 +366,9 @@ class SAGM_CUSTOM(torch.optim.Optimizer):
         self.forward_backward_func = get_grad
 
     @torch.no_grad()
-    def get_grad_values(self, ):
+    def get_grad_values(
+        self,
+    ):
         grads = []
         for p in self.model.parameters():
             grads.append(p.grad.data.clone().flatten())
@@ -377,7 +424,10 @@ class SAGM_CUSTOM(torch.optim.Optimizer):
         return grads, loss_value
 
     @torch.no_grad()
-    def update_step(self, grads=None,):
+    def update_step(
+        self,
+        grads=None,
+    ):
 
         # set new grads on model
         self.set_grads(grads)

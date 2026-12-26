@@ -224,7 +224,9 @@ def download_terra_incognita(data_dir):
         if image_location not in include_locations:
             continue
 
-        loc_folder = os.path.join(destination_folder, "location_" + str(image_location) + "/")
+        loc_folder = os.path.join(
+            destination_folder, "location_" + str(image_location) + "/"
+        )
 
         if not os.path.exists(loc_folder):
             os.mkdir(loc_folder)
@@ -272,4 +274,3 @@ if __name__ == "__main__":
     # download_domain_net(args.data_dir)
     download_office_home(args.data_dir)
     # download_terra_incognita(args.data_dir)
-

@@ -63,7 +63,14 @@ def accuracy(algorithm, loader_kwargs, weights, **kwargs):
 
 class Evaluator:
     def __init__(
-        self, test_envs, eval_meta, n_envs, logger, evalmode="fast", debug=False, target_env=None
+        self,
+        test_envs,
+        eval_meta,
+        n_envs,
+        logger,
+        evalmode="fast",
+        debug=False,
+        target_env=None,
     ):
         all_envs = list(range(n_envs))
         train_envs = sorted(set(all_envs) - set(test_envs))
@@ -101,7 +108,11 @@ class Evaluator:
             env_name, inout = name.split("_")
             env_num = int(env_name[3:])
 
-            skip_eval = self.evalmode == "fast" and inout == "in" and env_num not in self.test_envs
+            skip_eval = (
+                self.evalmode == "fast"
+                and inout == "in"
+                and env_num not in self.test_envs
+            )
             if skip_eval:
                 continue
 

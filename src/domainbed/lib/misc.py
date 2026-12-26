@@ -47,7 +47,7 @@ def seed_hash(*args):
     Derive an integer hash from all args, for use as a random seed.
     """
     args_str = str(args)
-    return int(hashlib.md5(args_str.encode("utf-8")).hexdigest(), 16) % (2 ** 31)
+    return int(hashlib.md5(args_str.encode("utf-8")).hexdigest(), 16) % (2**31)
 
 
 def to_row(row, colwidth=10, latex=False):
@@ -91,17 +91,16 @@ def split_meta_train_test(minibatches, num_meta_test=1):
     perm = torch.randperm(n_domains).tolist()
     pairs = []
 
-    meta_train = perm[:(n_domains-num_meta_test)]
+    meta_train = perm[: (n_domains - num_meta_test)]
     meta_test = perm[-num_meta_test:]
 
+    for i, j in zip(meta_train, cycle(meta_test)):
+        xi, yi = minibatches[i][0], minibatches[i][1]
+        xj, yj = minibatches[j][0], minibatches[j][1]
+        # print(yi)
 
-    for i,j in zip(meta_train, cycle(meta_test)):
-         xi, yi = minibatches[i][0], minibatches[i][1]
-         xj, yj = minibatches[j][0], minibatches[j][1]
-         # print(yi)
-
-         min_n = min(len(xi), len(xj))
-         pairs.append(((xi[:min_n], yi[:min_n]), (xj[:min_n], yj[:min_n])))
+        min_n = min(len(xi), len(xj))
+        pairs.append(((xi[:min_n], yi[:min_n]), (xj[:min_n], yj[:min_n])))
 
     return pairs
 
@@ -127,10 +126,14 @@ class SplitIterator:
         self.test_envs = test_envs
 
     def train(self, iterable, index=False):
-        return index_conditional_iterate(lambda idx: idx in self.test_envs, iterable, index)
+        return index_conditional_iterate(
+            lambda idx: idx in self.test_envs, iterable, index
+        )
 
     def test(self, iterable, index=False):
-        return index_conditional_iterate(lambda idx: idx not in self.test_envs, iterable, index)
+        return index_conditional_iterate(
+            lambda idx: idx not in self.test_envs, iterable, index
+        )
 
 
 class AverageMeter:

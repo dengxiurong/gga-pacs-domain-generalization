@@ -35,7 +35,10 @@ def main():
     )
     parser.add_argument("--seed", type=int, default=0, help="Seed for everything else")
     parser.add_argument(
-        "--steps", type=int, default=None, help="Number of steps. Default is dataset-dependent."
+        "--steps",
+        type=int,
+        default=None,
+        help="Number of steps. Default is dataset-dependent.",
     )
     parser.add_argument(
         "--checkpoint_freq",
@@ -43,48 +46,68 @@ def main():
         default=None,
         help="Checkpoint every N steps. Default is dataset-dependent.",
     )
-    parser.add_argument("--test_envs", type=int, nargs="+", default=None)  # sketch in PACS
+    parser.add_argument(
+        "--test_envs", type=int, nargs="+", default=None
+    )  # sketch in PACS
     parser.add_argument("--holdout_fraction", type=float, default=0.2)
-    parser.add_argument("--model_save", default=None, type=int, help="Model save start step")
+    parser.add_argument(
+        "--model_save", default=None, type=int, help="Model save start step"
+    )
     parser.add_argument("--deterministic", action="store_true")
     parser.add_argument("--tb_freq", default=10)
-    parser.add_argument(
-        "--grad_diag_start",
-        type=int,
-        default=100
-    )
+    parser.add_argument("--grad_diag_start", type=int, default=100)
 
-    parser.add_argument(
-        "--grad_diag_end",
-        type=int,
-        default=200
-    )
+    parser.add_argument("--grad_diag_end", type=int, default=200)
 
-    parser.add_argument(
-        "--grad_diag_freq",
-        type=int,
-        default=10
-    )
+    parser.add_argument("--grad_diag_freq", type=int, default=10)
 
     parser.add_argument("--debug", action="store_true", help="Run w/ debug mode")
-    parser.add_argument("--show", action="store_true", help="Show args and hparams w/o run")
+    parser.add_argument(
+        "--show", action="store_true", help="Show args and hparams w/o run"
+    )
     parser.add_argument(
         "--evalmode",
         default="fast",
         help="[fast, all]. if fast, ignore train_in datasets in evaluation time.",
     )
-    parser.add_argument("--prebuild_loader", action="store_true", help="Pre-build eval loaders")
-    parser.add_argument("--grad_fn", default="sum", help="Gradient Aggregation Function for SAM-DG")
+    parser.add_argument(
+        "--prebuild_loader", action="store_true", help="Pre-build eval loaders"
+    )
+    parser.add_argument(
+        "--grad_fn", default="sum", help="Gradient Aggregation Function for SAM-DG"
+    )
     parser.add_argument("--train_output", default="train_output", help="train-output")
-    parser.add_argument("--neighborhoodSize", type=float, default=0.000001, help="neighborhoodSize for noise in params")
-    parser.add_argument("--start_step", type=int, default=100, help="start step of the annealing")
-    parser.add_argument("--end_step", type=int, default=150, help="end step of the annealing")
-    parser.add_argument("--na", type=int, default=250, help="number of GGA candidate perturbations per search call")
-    parser.add_argument("--extra_search", default="n", help="search for extra steps further down")
+    parser.add_argument(
+        "--neighborhoodSize",
+        type=float,
+        default=0.000001,
+        help="neighborhoodSize for noise in params",
+    )
+    parser.add_argument(
+        "--start_step", type=int, default=100, help="start step of the annealing"
+    )
+    parser.add_argument(
+        "--end_step", type=int, default=150, help="end step of the annealing"
+    )
+    parser.add_argument(
+        "--na",
+        type=int,
+        default=250,
+        help="number of GGA candidate perturbations per search call",
+    )
+    parser.add_argument(
+        "--extra_search", default="n", help="search for extra steps further down"
+    )
     parser.add_argument("--batch_size", type=int, default="32", help="batch_size_test")
-    parser.add_argument("--extra_search_start", type=int, default=None, help="end step of the annealing")
-    parser.add_argument("--extra_search_end", type=int, default=None, help="end step of the annealing")
-    parser.add_argument("--gga_l_gamma", type=float, default=0.001, help="gamma hp for GGA_L")
+    parser.add_argument(
+        "--extra_search_start", type=int, default=None, help="end step of the annealing"
+    )
+    parser.add_argument(
+        "--extra_search_end", type=int, default=None, help="end step of the annealing"
+    )
+    parser.add_argument(
+        "--gga_l_gamma", type=float, default=0.001, help="gamma hp for GGA_L"
+    )
 
     args, left_argv = parser.parse_known_args()
 
@@ -120,10 +143,10 @@ def main():
     logger = Logger.get(args.out_dir / "log.txt")
 
     # My hparams
-    hparams['logdir'] = args.out_dir
-    hparams['neighborhoodSize'] = float(args.neighborhoodSize)
-    hparams['start_step'] = args.start_step
-    hparams['end_step'] = args.end_step
+    hparams["logdir"] = args.out_dir
+    hparams["neighborhoodSize"] = float(args.neighborhoodSize)
+    hparams["start_step"] = args.start_step
+    hparams["end_step"] = args.end_step
     hparams["na"] = args.na
     hparams["extra_search_start"] = args.extra_search_start
     hparams["extra_search_end"] = args.extra_search_end
@@ -174,7 +197,9 @@ def main():
 
     # print dataset information
     logger.nofmt("Dataset:")
-    logger.nofmt(f"\t[{args.dataset}] #envs={len(dataset)}, #classes={dataset.num_classes}")
+    logger.nofmt(
+        f"\t[{args.dataset}] #envs={len(dataset)}, #classes={dataset.num_classes}"
+    )
     for i, env_property in enumerate(dataset.environments):
         logger.nofmt(f"\tenv{i}: {env_property} (#{len(dataset[i])})")
     logger.nofmt("")
@@ -223,21 +248,12 @@ def main():
     selected_env_labels = []
 
     for test_env in args.test_envs:
-        env_ids = (
-            test_env
-            if isinstance(test_env, (list, tuple))
-            else [test_env]
-        )
+        env_ids = test_env if isinstance(test_env, (list, tuple)) else [test_env]
 
-        label = "+".join(
-            dataset.environments[int(i)]
-            for i in env_ids
-        )
+        label = "+".join(dataset.environments[int(i)] for i in env_ids)
         selected_env_labels.append(label)
 
-    table = PrettyTable(
-        ["Selection"] + selected_env_labels + ["Avg."]
-    )
+    table = PrettyTable(["Selection"] + selected_env_labels + ["Avg."])
     for key, row in results.items():
         row.append(np.mean(row))
         row = [f"{acc:.3%}" for acc in row]

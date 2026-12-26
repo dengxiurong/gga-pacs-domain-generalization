@@ -1,6 +1,7 @@
 """MixStyle w/ random shuffle
 https://github.com/KaiyangZhou/mixstyle-release/blob/master/imcls/models/resnet_mixstyle.py
 """
+
 import torch
 import torch.nn as nn
 import torch.utils.model_zoo as model_zoo
@@ -18,7 +19,9 @@ model_urls = {
 
 def conv3x3(in_planes, out_planes, stride=1):
     """3x3 convolution with padding"""
-    return nn.Conv2d(in_planes, out_planes, kernel_size=3, stride=stride, padding=1, bias=False)
+    return nn.Conv2d(
+        in_planes, out_planes, kernel_size=3, stride=stride, padding=1, bias=False
+    )
 
 
 class BasicBlock(nn.Module):
@@ -60,9 +63,13 @@ class Bottleneck(nn.Module):
         super().__init__()
         self.conv1 = nn.Conv2d(inplanes, planes, kernel_size=1, bias=False)
         self.bn1 = nn.BatchNorm2d(planes)
-        self.conv2 = nn.Conv2d(planes, planes, kernel_size=3, stride=stride, padding=1, bias=False)
+        self.conv2 = nn.Conv2d(
+            planes, planes, kernel_size=3, stride=stride, padding=1, bias=False
+        )
         self.bn2 = nn.BatchNorm2d(planes)
-        self.conv3 = nn.Conv2d(planes, planes * self.expansion, kernel_size=1, bias=False)
+        self.conv3 = nn.Conv2d(
+            planes, planes * self.expansion, kernel_size=1, bias=False
+        )
         self.bn3 = nn.BatchNorm2d(planes * self.expansion)
         self.relu = nn.ReLU(inplace=True)
         self.downsample = downsample
@@ -93,7 +100,13 @@ class Bottleneck(nn.Module):
 
 class ResNet(nn.Module):
     def __init__(
-        self, block, layers, mixstyle_layers=[], mixstyle_p=0.5, mixstyle_alpha=0.3, **kwargs
+        self,
+        block,
+        layers,
+        mixstyle_layers=[],
+        mixstyle_p=0.5,
+        mixstyle_alpha=0.3,
+        **kwargs,
     ):
         self.inplanes = 64
         super().__init__()
@@ -113,8 +126,16 @@ class ResNet(nn.Module):
         if mixstyle_layers:
             self.mixstyle = MixStyle(p=mixstyle_p, alpha=mixstyle_alpha)
             for layer_name in mixstyle_layers:
-                assert layer_name in ["conv1", "conv2_x", "conv3_x", "conv4_x", "conv5_x"]
-            print("Insert MixStyle after the following layers: {}".format(mixstyle_layers))
+                assert layer_name in [
+                    "conv1",
+                    "conv2_x",
+                    "conv3_x",
+                    "conv4_x",
+                    "conv5_x",
+                ]
+            print(
+                "Insert MixStyle after the following layers: {}".format(mixstyle_layers)
+            )
         self.mixstyle_layers = mixstyle_layers
 
         self._out_features = 512 * block.expansion
@@ -225,7 +246,6 @@ def resnet50_mixstyle_L234_p0d5_a0d1(pretrained=True, **kwargs):
         mixstyle_layers=["conv2_x", "conv3_x", "conv4_x"],
         mixstyle_p=1,
         mixstyle_alpha=0.1,
-
     )
 
     if pretrained:

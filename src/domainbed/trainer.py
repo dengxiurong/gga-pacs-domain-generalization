@@ -30,7 +30,9 @@ def json_handler(v):
     raise TypeError(f"`{type(v)}` is not JSON Serializable")
 
 
-def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, target_env=None):
+def train(
+    test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, target_env=None
+):
     # Normalize a single test environment index to a list.
     if not isinstance(test_envs, (list, tuple)):
         test_envs = [test_envs]
@@ -42,7 +44,9 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
     #######################################################
     args.real_test_envs = test_envs  # for log
     algorithm_class = algorithms.get_algorithm_class(args.algorithm)
-    dataset, in_splits, out_splits = get_dataset(test_envs, args, hparams, algorithm_class)
+    dataset, in_splits, out_splits = get_dataset(
+        test_envs, args, hparams, algorithm_class
+    )
     test_splits = []
     if hparams.indomain_test > 0.0:
         logger.info("!!! In-domain test mode On !!!")
@@ -71,7 +75,9 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
         testenv_name = "te_" + "_".join(testenv_properties)
 
     logger.info(
-        "Testenv name escaping {} -> {}".format(testenv_name, testenv_name.replace(".", ""))
+        "Testenv name escaping {} -> {}".format(
+            testenv_name, testenv_name.replace(".", "")
+        )
     )
     testenv_name = testenv_name.replace(".", "")
     logger.info(f"Test envs = {test_envs}, name = {testenv_name}")
@@ -86,7 +92,9 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
     batch_sizes[test_envs] = 0
     batch_sizes = batch_sizes.tolist()
 
-    logger.info(f"Batch sizes for each domain: {batch_sizes} (total={sum(batch_sizes)})")
+    logger.info(
+        f"Batch sizes for each domain: {batch_sizes} (total={sum(batch_sizes)})"
+    )
 
     # calculate steps per epoch
     steps_per_epochs = [
@@ -96,7 +104,9 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
     steps_per_epoch = min(steps_per_epochs)
     # epoch is computed by steps_per_epoch
     prt_steps = ", ".join([f"{step:.2f}" for step in steps_per_epochs])
-    logger.info(f"steps-per-epoch for each domain: {prt_steps} -> min = {steps_per_epoch:.2f}")
+    logger.info(
+        f"steps-per-epoch for each domain: {prt_steps} -> min = {steps_per_epoch:.2f}"
+    )
 
     # setup loaders
     train_loaders = [
@@ -106,17 +116,20 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
             batch_size=batch_size,
             num_workers=dataset.N_WORKERS,
         )
-        for (env, env_weights), batch_size in iterator.train(zip(in_splits, batch_sizes))
+        for (env, env_weights), batch_size in iterator.train(
+            zip(in_splits, batch_sizes)
+        )
     ]
-
-
-
 
     # setup eval loaders
     eval_loaders_kwargs = []
     for i, (env, _) in enumerate(in_splits + out_splits + test_splits):
         batchsize = hparams["test_batchsize"]
-        loader_kwargs = {"dataset": env, "batch_size": batchsize, "num_workers": dataset.N_WORKERS}
+        loader_kwargs = {
+            "dataset": env,
+            "batch_size": batchsize,
+            "num_workers": dataset.N_WORKERS,
+        }
         if args.prebuild_loader:
             loader_kwargs = FastDataLoader(**loader_kwargs)
         eval_loaders_kwargs.append(loader_kwargs)
@@ -179,7 +192,8 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
 
         # to device
         batches = {
-            key: [tensor.to(device) for tensor in tensorlist] for key, tensorlist in batches.items()
+            key: [tensor.to(device) for tensor in tensorlist]
+            for key, tensorlist in batches.items()
         }
 
         inputs = {**batches, "step": step}
@@ -196,18 +210,18 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
             _grad_diag_start_time = time.time()
 
             grad_diag_vals = algorithm.gradient_similarity_diagnostic(
-                batches["x"],
-                batches["y"]
+                batches["x"], batches["y"]
             )
 
             grad_diag_time = time.time() - _grad_diag_start_time
 
-
-        if (args.algorithm in ["ERM_GGA"] and
-                (hparams["start_step"] <= step <= hparams["end_step"] or (hparams["extra_search"] ==
-                                                                          "y" and hparams["extra_search_start"]
-                                                                          <= step <= hparams["extra_search_end"]))):
-
+        if args.algorithm in ["ERM_GGA"] and (
+            hparams["start_step"] <= step <= hparams["end_step"]
+            or (
+                hparams["extra_search"] == "y"
+                and hparams["extra_search_start"] <= step <= hparams["extra_search_end"]
+            )
+        ):
             step_vals = algorithm.update_simulated_annealing(**inputs)
 
         elif args.algorithm in ["GGA_L"]:
@@ -216,31 +230,23 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
         else:
             step_vals = algorithm.update(**inputs)
         if grad_diag_vals:
-
             writer.add_scalars_with_prefix(
-                grad_diag_vals,
-                step,
-                f"{testenv_name}/gradient_diagnostics/"
+                grad_diag_vals, step, f"{testenv_name}/gradient_diagnostics/"
             )
 
-            diagnostic_path = (
-                args.out_dir / "gradient_diagnostics.jsonl"
-            )
+            diagnostic_path = args.out_dir / "gradient_diagnostics.jsonl"
 
             diagnostic_record = {
                 "step": int(step),
                 "testenv_name": str(testenv_name),
                 "diagnostic_time_sec": float(grad_diag_time),
-                **grad_diag_vals
+                **grad_diag_vals,
             }
 
             with open(diagnostic_path, "a") as diagnostic_file:
                 diagnostic_file.write(
-                    json.dumps(
-                        diagnostic_record,
-                        sort_keys=True,
-                        default=json_handler
-                    ) + "\n"
+                    json.dumps(diagnostic_record, sort_keys=True, default=json_handler)
+                    + "\n"
                 )
 
         for key, val in step_vals.items():
@@ -265,7 +271,11 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
             results["eval_time"] = time.time() - eval_start_time
 
             # results = (epochs, loss, step, step_time)
-            results_keys = list(summaries.keys()) + sorted(accuracies.keys()) + list(results.keys())
+            results_keys = (
+                list(summaries.keys())
+                + sorted(accuracies.keys())
+                + list(results.keys())
+            )
             # merge results
             results.update(summaries)
             results.update(accuracies)
@@ -281,7 +291,9 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
             results.update({"hparams": dict(hparams), "args": vars(args)})
 
             with open(epochs_path, "a") as f:
-                f.write(json.dumps(results, sort_keys=True, default=json_handler) + "\n")
+                f.write(
+                    json.dumps(results, sort_keys=True, default=json_handler) + "\n"
+                )
 
             checkpoint_vals = collections.defaultdict(lambda: [])
 
@@ -313,13 +325,19 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
 
             # swad
             if swad:
+
                 def prt_results_fn(results, avgmodel):
                     step_str = f" [{avgmodel.start_step}-{avgmodel.end_step}]"
-                    row = misc.to_row([results[key] for key in results_keys if key in results])
+                    row = misc.to_row(
+                        [results[key] for key in results_keys if key in results]
+                    )
                     logger.info(row + step_str)
 
                 swad.update_and_evaluate(
-                    swad_algorithm, results["train_out"], results["tr_outloss"], prt_results_fn
+                    swad_algorithm,
+                    results["train_out"],
+                    results["tr_outloss"],
+                    prt_results_fn,
                 )
 
                 if hasattr(swad, "dead_valley") and swad.dead_valley:
@@ -370,7 +388,10 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
         start = swad_algorithm.start_step
         end = swad_algorithm.end_step
         step_str = f" [{start}-{end}]  (N={swad_algorithm.n_averaged})"
-        row = misc.to_row([results[key] for key in results_keys if key in results]) + step_str
+        row = (
+            misc.to_row([results[key] for key in results_keys if key in results])
+            + step_str
+        )
         logger.info(row)
 
         ret["SWAD"] = results["test_in"]
@@ -381,7 +402,10 @@ def train(test_envs, args, hparams, n_steps, checkpoint_freq, logger, writer, ta
 
     # remove custom model weights before returning
     # Specify the path of the file to be deleted
-    file_paths = [hparams["logdir"] / 'network_start.pt', hparams["logdir"] / "network_best.pt" ]
+    file_paths = [
+        hparams["logdir"] / "network_start.pt",
+        hparams["logdir"] / "network_best.pt",
+    ]
     # Check if the file exists before attempting to delete it
     for file in file_paths:
         if os.path.exists(file):

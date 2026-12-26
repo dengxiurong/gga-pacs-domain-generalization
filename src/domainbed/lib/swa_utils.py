@@ -23,13 +23,16 @@ class AveragedModel(Module):
         if device is not None:
             self.module = self.module.to(device)
 
-        self.register_buffer("n_averaged", torch.tensor(0, dtype=torch.long, device=device))
+        self.register_buffer(
+            "n_averaged", torch.tensor(0, dtype=torch.long, device=device)
+        )
 
         if avg_fn is None:
+
             def avg_fn(averaged_model_parameter, model_parameter, num_averaged):
-                return averaged_model_parameter + (model_parameter - averaged_model_parameter) / (
-                    num_averaged + 1
-                )
+                return averaged_model_parameter + (
+                    model_parameter - averaged_model_parameter
+                ) / (num_averaged + 1)
 
         self.avg_fn = avg_fn
 

@@ -25,7 +25,9 @@ class IIDMax(SWADBase):
     def update_and_evaluate(self, segment_swa, val_acc, val_loss, prt_fn):
         if self.iid_max_acc < val_acc:
             self.iid_max_acc = val_acc
-            self.avgmodel = swa_utils.AveragedModel(segment_swa.module, rm_optimizer=True)
+            self.avgmodel = swa_utils.AveragedModel(
+                segment_swa.module, rm_optimizer=True
+            )
             self.avgmodel.start_step = segment_swa.start_step
 
         self.avgmodel.update_parameters(segment_swa.module)
@@ -157,6 +159,8 @@ class LossValley(SWADBase):
                 if smooth_loss > self.threshold:
                     break
                 segment_swa = self.smooth_Q.popleft()
-                self.final_model.update_parameters(segment_swa, step=segment_swa.end_step)
+                self.final_model.update_parameters(
+                    segment_swa, step=segment_swa.end_step
+                )
 
         return self.final_model.cuda()

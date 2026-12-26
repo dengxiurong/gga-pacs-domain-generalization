@@ -1,4 +1,5 @@
-""" Singleton Logger """
+"""Singleton Logger"""
+
 import sys
 import logging
 

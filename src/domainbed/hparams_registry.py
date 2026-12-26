@@ -61,7 +61,7 @@ def _hparams(algorithm, dataset, random_state):
         hparams["mlp_width"] = (256, int(2 ** random_state.uniform(6, 10)))
         hparams["mlp_depth"] = (3, int(random_state.choice([3, 4, 5])))
         hparams["mlp_dropout"] = (0.0, random_state.choice([0.0, 0.1, 0.5]))
-    elif algorithm in ['Fish', 'Fish_GGA']:
+    elif algorithm in ["Fish", "Fish_GGA"]:
         hparams["meta_lr"] = (0.5, random_state.choice([0.05, 0.1, 0.5]))
     elif algorithm in ["RSC", "RSC_GGA"]:
         hparams["rsc_f_drop_factor"] = (1 / 3, random_state.uniform(0, 0.5))
@@ -90,9 +90,20 @@ def _hparams(algorithm, dataset, random_state):
             500,
             int(10 ** random_state.uniform(0, 4)),
         )
-    elif algorithm in ["SAGM_DG", "SAGM_DG_CUSTOM", "SAGM_DG_CUSTOM_ALL",
-                       "SAM", "SAM_CUSTOM", "SAM_CUSTOM_ALL", "SAM_CALC_LOSS",
-                       "SAGM_GGA", "SAM_CUSTOM_ALL_SIM","GSAM", "GSAM_GGA", "SAM_GGA"]:
+    elif algorithm in [
+        "SAGM_DG",
+        "SAGM_DG_CUSTOM",
+        "SAGM_DG_CUSTOM_ALL",
+        "SAM",
+        "SAM_CUSTOM",
+        "SAM_CUSTOM_ALL",
+        "SAM_CALC_LOSS",
+        "SAGM_GGA",
+        "SAM_CUSTOM_ALL_SIM",
+        "GSAM",
+        "GSAM_GGA",
+        "SAM_GGA",
+    ]:
         hparams["rho"] = (0.05, random_state.choice([0.01, 0.02, 0.05, 0.1]))
         hparams["alpha"] = (0.001, random_state.choice([0.01, 0.02, 0.05, 0.1]))
 
@@ -102,30 +113,32 @@ def _hparams(algorithm, dataset, random_state):
         hparams["cutmix_prob"] = (1.0, 1.0)
 
     elif algorithm in ["ANDMask", "ANDMask_GGA"]:
-        hparams['tau'] = (1.0, 1.0 ** random_state.uniform(0.5, 1))
+        hparams["tau"] = (1.0, 1.0 ** random_state.uniform(0.5, 1))
 
     elif algorithm in ["GroupDRO", "GroupDRO_GGA"]:
-        hparams['groupdro_eta'] = (1e-2, 10 ** random_state.uniform(-3, -1))
+        hparams["groupdro_eta"] = (1e-2, 10 ** random_state.uniform(-3, -1))
 
-    elif algorithm in ['DANN', 'DANN_GGA', 'CDANN','CDANN_GGA']:
-        hparams['lr_g'] = (5e-5, 10 ** random_state.uniform(-5, -3.5))
-        hparams['lr_d'] = (5e-5, 10 ** random_state.uniform(-5, -3.5))
-        hparams['weight_decay_g'] = (0., 10 ** random_state.uniform(-6, -2))
-        hparams['lambda'] = (1.0, 10 ** random_state.uniform(-2, 2))
-        hparams['weight_decay_d'] = (0., 10 ** random_state.uniform(-6, -2))
-        hparams['d_steps_per_g_step'] = (1, int(2 ** random_state.uniform(0, 3)))
-        hparams['grad_penalty'] = (0., 10 ** random_state.uniform(-2, 1))
-        hparams['beta1'] = (0.5, random_state.choice([0., 0.5]))
-        hparams['mlp_width'] = (256, int(2 ** random_state.uniform(6, 10)))
-        hparams['mlp_depth'] = (3, int(random_state.choice([3, 4, 5])))
-        hparams['mlp_dropout'] = (0., random_state.choice([0., 0.1, 0.5]))
+    elif algorithm in ["DANN", "DANN_GGA", "CDANN", "CDANN_GGA"]:
+        hparams["lr_g"] = (5e-5, 10 ** random_state.uniform(-5, -3.5))
+        hparams["lr_d"] = (5e-5, 10 ** random_state.uniform(-5, -3.5))
+        hparams["weight_decay_g"] = (0.0, 10 ** random_state.uniform(-6, -2))
+        hparams["lambda"] = (1.0, 10 ** random_state.uniform(-2, 2))
+        hparams["weight_decay_d"] = (0.0, 10 ** random_state.uniform(-6, -2))
+        hparams["d_steps_per_g_step"] = (1, int(2 ** random_state.uniform(0, 3)))
+        hparams["grad_penalty"] = (0.0, 10 ** random_state.uniform(-2, 1))
+        hparams["beta1"] = (0.5, random_state.choice([0.0, 0.5]))
+        hparams["mlp_width"] = (256, int(2 ** random_state.uniform(6, 10)))
+        hparams["mlp_depth"] = (3, int(random_state.choice([3, 4, 5])))
+        hparams["mlp_dropout"] = (0.0, random_state.choice([0.0, 0.1, 0.5]))
 
     return hparams
 
 
 def default_hparams(algorithm, dataset):
     dummy_random_state = np.random.RandomState(0)
-    return {a: b for a, (b, c) in _hparams(algorithm, dataset, dummy_random_state).items()}
+    return {
+        a: b for a, (b, c) in _hparams(algorithm, dataset, dummy_random_state).items()
+    }
 
 
 def random_hparams(algorithm, dataset, seed):

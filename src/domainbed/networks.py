@@ -12,6 +12,7 @@ from domainbed.models.resnet_mixstyle import (
     resnet50_mixstyle_L234_p0d5_a0d1,
 )
 
+
 class Identity(nn.Module):
     """An identity layer"""
 
@@ -207,7 +208,8 @@ def Classifier(in_features, out_features, is_nonlinear=False):
             torch.nn.ReLU(),
             torch.nn.Linear(in_features // 2, in_features // 4),
             torch.nn.ReLU(),
-            torch.nn.Linear(in_features // 4, out_features))
+            torch.nn.Linear(in_features // 4, out_features),
+        )
     else:
         return torch.nn.Linear(in_features, out_features)
 
@@ -216,13 +218,8 @@ class WholeFish(nn.Module):
     def __init__(self, input_shape, num_classes, hparams, weights=None):
         super(WholeFish, self).__init__()
         featurizer = Featurizer(input_shape, hparams)
-        classifier = Classifier(
-            featurizer.n_outputs,
-            num_classes,
-            False)
-        self.net = nn.Sequential(
-            featurizer, classifier
-        )
+        classifier = Classifier(featurizer.n_outputs, num_classes, False)
+        self.net = nn.Sequential(featurizer, classifier)
         if weights is not None:
             self.load_state_dict(copy.deepcopy(weights))
 
