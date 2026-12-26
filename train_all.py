@@ -19,7 +19,8 @@ from domainbed.lib.writers import get_writer
 from domainbed.trainer import train
 
 
-def main():
+def main() -> None:
+    """Run the configured domain-generalization experiment."""
     parser = argparse.ArgumentParser(description="Domain generalization")
     parser.add_argument("name", type=str)
     parser.add_argument("configs", nargs="*")
@@ -108,7 +109,52 @@ def main():
         "--gga_l_gamma", type=float, default=0.001, help="gamma hp for GGA_L"
     )
 
+    parser.add_argument(
+        "--gga_variant", choices=["legacy", "completion", "v4"], default="legacy"
+    )
+    parser.add_argument(
+        "--fold_seed_protocol",
+        choices=["auto", "sequential", "reset"],
+        default="auto",
+    )
+    parser.add_argument(
+        "--gga_similarity_target", choices=["min", "mean"], default="min"
+    )
+    parser.add_argument(
+        "--gga_perturbation_mode", choices=["global", "layerwise"], default="global"
+    )
+    parser.add_argument(
+        "--gga_layer_scale_policy",
+        choices=["historical", "bounded"],
+        default="historical",
+        help="Preserve historical scaling or enforce bounds after normalization.",
+    )
+    parser.add_argument("--gga_layer_scale_min", type=float, default=0.5)
+    parser.add_argument("--gga_layer_scale_max", type=float, default=2.0)
+    parser.add_argument("--gga_ema_beta", type=float, default=0.9)
+    parser.add_argument("--gga_budget_min", type=int, default=None)
+    parser.add_argument("--gga_budget_max", type=int, default=None)
+    parser.add_argument("--gga_budget_gain_target", type=float, default=0.15)
+    parser.add_argument("--gga_budget_accept_target", type=float, default=0.05)
+
     args, left_argv = parser.parse_known_args()
+    if args.fold_seed_protocol == "auto":
+        args.fold_seed_protocol = (
+            "reset" if args.gga_variant != "legacy" else "sequential"
+        )
+    if args.gga_budget_max is None:
+        args.gga_budget_max = args.na
+    if args.gga_budget_min is None:
+        args.gga_budget_min = min(128, args.gga_budget_max)
+    if args.gga_variant == "completion":
+        args.gga_budget_min = args.na
+        args.gga_budget_max = args.na
+    if args.gga_variant != "legacy" and args.algorithm != "ERM_GGA":
+        parser.error("Use --algorithm ERM_GGA with an extended GGA variant.")
+    if args.gga_variant == "legacy" and (
+        args.gga_similarity_target != "min" or args.gga_perturbation_mode != "global"
+    ):
+        parser.error("Use --gga_variant completion or v4 for extended search.")
 
     # setup hparams
     hparams = hparams_registry.default_hparams(args.algorithm, args.dataset)
@@ -147,6 +193,20 @@ def main():
     hparams["start_step"] = args.start_step
     hparams["end_step"] = args.end_step
     hparams["na"] = args.na
+    for key in (
+        "gga_variant",
+        "gga_similarity_target",
+        "gga_perturbation_mode",
+        "gga_layer_scale_policy",
+        "gga_layer_scale_min",
+        "gga_layer_scale_max",
+        "gga_ema_beta",
+        "gga_budget_min",
+        "gga_budget_max",
+        "gga_budget_gain_target",
+        "gga_budget_accept_target",
+    ):
+        hparams[key] = getattr(args, key)
     hparams["extra_search_start"] = args.extra_search_start
     hparams["extra_search_end"] = args.extra_search_end
     hparams["gga_l_gamma"] = args.gga_l_gamma
@@ -222,6 +282,18 @@ def main():
     results = collections.defaultdict(list)
 
     for test_env in args.test_envs:
+        if args.fold_seed_protocol == "reset":
+            env_ids = test_env if isinstance(test_env, (list, tuple)) else [test_env]
+            fold_seed = misc.seed_hash(
+                args.seed, "target_fold", tuple(int(i) for i in env_ids)
+            )
+            random.seed(fold_seed)
+            np.random.seed(fold_seed)
+            torch.manual_seed(fold_seed)
+            if torch.cuda.is_available():
+                torch.cuda.manual_seed_all(fold_seed)
+            args.fold_seed = fold_seed
+            logger.info(f"Fold RNG reset: {env_ids}, fold_seed={fold_seed}")
         res, records = train(
             test_env,
             args=args,

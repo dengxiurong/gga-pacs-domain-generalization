@@ -11,6 +11,7 @@ import torch.utils.data
 
 from domainbed import algorithms
 from domainbed import swad as swad_module
+from domainbed.algorithms.gga_extended import ERM_GGA_Extended
 from domainbed.datasets import get_dataset, split_dataset
 from domainbed.evaluator import Evaluator
 from domainbed.lib import misc, swa_utils
@@ -43,6 +44,8 @@ def train(
     #######################################################
     args.real_test_envs = test_envs  # for log
     algorithm_class = algorithms.get_algorithm_class(args.algorithm)
+    if args.algorithm == "ERM_GGA" and hparams.get("gga_variant", "legacy") != "legacy":
+        algorithm_class = ERM_GGA_Extended
     dataset, in_splits, out_splits = get_dataset(
         test_envs, args, hparams, algorithm_class
     )
@@ -86,7 +89,7 @@ def train(
     n_envs = len(dataset)
     train_envs = sorted(set(range(n_envs)) - set(test_envs))
     iterator = misc.SplitIterator(test_envs)
-    batch_sizes = np.full([n_envs], hparams["batch_size"], dtype=np.int)
+    batch_sizes = np.full([n_envs], hparams["batch_size"], dtype=int)
 
     batch_sizes[test_envs] = 0
     batch_sizes = batch_sizes.tolist()
@@ -154,6 +157,8 @@ def train(
     )
 
     algorithm.to(device)
+    if torch.cuda.is_available():
+        torch.cuda.reset_peak_memory_stats()
 
     n_params = sum([p.numel() for p in algorithm.parameters()])
     logger.info(f"# of params = {n_params}")
@@ -225,7 +230,26 @@ def train(
                 and hparams["extra_search_start"] <= step <= hparams["extra_search_end"]
             )
         ):
+            search_start = time.time()
             step_vals = algorithm.update_simulated_annealing(**inputs)
+            step_vals["gga_search_time_sec"] = time.time() - search_start
+            candidate_count = int(step_vals.get("gga_candidate_count", hparams["na"]))
+            step_vals["gga_candidate_count"] = candidate_count
+            step_vals["gga_accepted_count"] = int(
+                step_vals.get(
+                    "gga_accepted_count",
+                    round(float(step_vals["gga_accept_rate"]) * candidate_count),
+                )
+            )
+            diag_record = {
+                "step": int(step),
+                "testenv_name": str(testenv_name),
+                "seed": int(args.seed),
+                "fold_seed": int(getattr(args, "fold_seed", args.seed)),
+                **{k: v for k, v in step_vals.items() if k.startswith("gga_")},
+            }
+            with open(args.out_dir / "gga_gradient_diagnostics.jsonl", "a") as f:
+                f.write(json.dumps(diag_record, sort_keys=True) + "\n")
 
         elif args.algorithm in ["GGA_L"]:
             step_vals = algorithm.update_perturbed(**inputs)
@@ -264,7 +288,15 @@ def train(
             results = {
                 "step": step,
                 "epoch": step / steps_per_epoch,
+                "num_params": n_params,
             }
+            if torch.cuda.is_available():
+                results["peak_cuda_allocated_mb"] = (
+                    torch.cuda.max_memory_allocated() / (1024**2)
+                )
+                results["peak_cuda_reserved_mb"] = torch.cuda.max_memory_reserved() / (
+                    1024**2
+                )
 
             for key, val in checkpoint_vals.items():
                 results[key] = np.mean(val)
@@ -376,6 +408,10 @@ def train(
         "last (inD)": last_indomain,
         "iid (inD)": iid_best_indomain,
     }
+
+    if "test_target_all" in records[-1]:
+        ret["iid (target all)"] = records.argmax("train_out")["test_target_all"]
+        ret["last (target all)"] = records[-1]["test_target_all"]
 
     # Evaluate SWAD
     if swad:

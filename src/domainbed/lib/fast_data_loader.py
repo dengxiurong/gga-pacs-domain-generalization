@@ -74,6 +74,7 @@ class FastDataLoader:
         )
 
         self._length = len(batch_sampler)
+        self.dataset = dataset
 
     def __iter__(self):
         for _ in range(len(self)):

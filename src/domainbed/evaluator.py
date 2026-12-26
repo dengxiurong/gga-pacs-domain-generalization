@@ -102,6 +102,8 @@ class Evaluator:
         summaries["train_out"] = 0.0
         accuracies = {}
         losses = {}
+        target_split_acc = {}
+        target_split_n = {}
 
         # order: in_splits + out_splits.
         for name, loader_kwargs, weights in self.eval_meta:
@@ -128,6 +130,20 @@ class Evaluator:
                     summaries["tr_" + inout + "loss"] += loss / n_train_envs
             elif is_test:
                 summaries["test_" + inout] += acc / n_test_envs
+                if inout in {"in", "out"}:
+                    target_split_acc[inout] = acc
+                    dataset = (
+                        loader_kwargs["dataset"]
+                        if isinstance(loader_kwargs, dict)
+                        else loader_kwargs.dataset
+                    )
+                    target_split_n[inout] = len(dataset)
+
+        if not self.debug and {"in", "out"} <= target_split_acc.keys():
+            n_in, n_out = target_split_n["in"], target_split_n["out"]
+            summaries["test_target_all"] = (
+                n_in * target_split_acc["in"] + n_out * target_split_acc["out"]
+            ) / (n_in + n_out)
 
         if ret_losses:
             return accuracies, summaries, losses
