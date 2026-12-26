@@ -165,6 +165,7 @@ python scripts/check_pacs.py --data-dir ./datasets --sha256
 # 查看训练与实验入口
 python train_all.py --help
 python scripts/run_pacs.py --help
+python posthoc_gradient_similarity.py --help
 
 # 复算历史实验结果
 python scripts/summarize_pacs.py
@@ -177,6 +178,21 @@ python scripts/plot_pacs.py
 
 绘图脚本根据已归档的 CSV 指标生成 5 张实验图，
 默认输出至 `outputs/pacs_figures/`。
+
+如需从历史 V7 模型检查点重新计算逐域梯度相似度（而不是复算已归档 CSV），
+可使用以下独立入口：
+
+```bash
+python posthoc_gradient_similarity.py \
+    --results-dir ./historical_results/PACS \
+    --data-dir ./datasets \
+    --output-dir ./outputs/gradient_similarity
+```
+
+该脚本保留历史 ERM/GGA 的六个运行目录名、每折 step 5000 检查点、
+每域 48 张图像和五批次的分析设置。需要自己保存的可信模型检查点、
+PACS 数据及可用的预训练权重缓存或下载环境；这些不随仓库分发。
+输出目录请单独指定，避免覆盖历史归档。
 
 ## 训练与评估
 
@@ -371,11 +387,15 @@ python -m pytest -q
 已完成的验证包括：
 
 - Ruff 静态检查及格式检查。
-- 16 项自动化测试。
+- 18 项自动化测试全部通过，包括后处理接口和 V4 训练冒烟测试。
 - GGA 扩展算法短程 GPU 运行测试。
 - 14,544 条历史检查点记录一致性核验。
 - 9,696 条历史搜索诊断记录一致性核验。
 - 5 张代表性实验图重新生成。
+
+新增自动化测试覆盖后处理 CLI 的导入和缺失文件检查，以及
+使用临时生成图片的两步 V4 CPU 训练、评价和日志输出。
+最终通过情况以本次提交的 CI 为准；不代表正式 PACS 实验重跑。
 
 GitHub Actions 自动执行 CPU 环境下的质量检查、
 单元测试、训练入口检查及历史实验绘图，

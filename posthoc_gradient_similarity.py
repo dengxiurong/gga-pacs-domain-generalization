@@ -1,3 +1,6 @@
+"""Recompute gradient similarity for trusted historical V7 checkpoints."""
+
+import argparse
 import csv
 import gc
 import random
@@ -12,10 +15,6 @@ from torch.utils.data import DataLoader, Subset
 
 from domainbed import algorithms
 from domainbed.datasets import get_dataset
-
-ROOT = Path("/data/GGA/results/PACS")
-OUT = ROOT / "gradient_similarity_analysis"
-OUT.mkdir(parents=True, exist_ok=True)
 
 RUNS = {
     "ERM": {
@@ -34,10 +33,9 @@ BATCH_SIZE = 48
 N_BATCHES = 5
 ENV_NAMES = ["art_painting", "cartoon", "photo", "sketch"]
 
-DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-
-def set_seed(seed):
+def set_seed(seed: int) -> None:
+    """Reset the historical sampling and gradient random seeds."""
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
@@ -46,11 +44,8 @@ def set_seed(seed):
         torch.cuda.manual_seed_all(seed)
 
 
-torch.backends.cudnn.deterministic = True
-torch.backends.cudnn.benchmark = False
-
-
-def save_csv(path, rows):
+def save_csv(path: Path, rows: list[dict]) -> None:
+    """Write rows with the union of their field names."""
     if not rows:
         raise RuntimeError(f"没有数据可保存: {path}")
 
@@ -63,11 +58,18 @@ def save_csv(path, rows):
         writer.writerows(rows)
 
 
-def analyze_checkpoint(algorithm_name, seed, test_env):
-
+def analyze_checkpoint(
+    algorithm_name: str,
+    seed: int,
+    test_env: int,
+    results_dir: Path,
+    data_dir: Path,
+    device: torch.device,
+) -> list[dict]:
+    """Analyze one historical checkpoint without changing its sampling protocol."""
     run_name = RUNS[algorithm_name][seed]
 
-    checkpoint_path = ROOT / run_name / "checkpoints" / f"TE{test_env}_5000.pth"
+    checkpoint_path = results_dir / run_name / "checkpoints" / f"TE{test_env}_5000.pth"
 
     if not checkpoint_path.exists():
         raise FileNotFoundError(checkpoint_path)
@@ -76,19 +78,20 @@ def analyze_checkpoint(algorithm_name, seed, test_env):
     print(f"{algorithm_name} | Seed {seed} | TE{test_env}")
     print("=" * 65)
 
-    ckpt = torch.load(checkpoint_path, map_location="cpu")
+    ckpt = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
 
     args_dict = ckpt["args"]
     hparams = dict(ckpt["model_hparams"])
     test_envs = ckpt["test_envs"]
 
-    assert test_envs == [test_env], f"测试域不匹配: {test_envs}"
-
-    assert int(hparams["batch_size"]) == BATCH_SIZE
+    if test_envs != [test_env]:
+        raise ValueError(f"测试域不匹配: {test_envs}")
+    if int(hparams["batch_size"]) != BATCH_SIZE:
+        raise ValueError("历史分析要求 batch_size=48")
 
     args = SimpleNamespace(
         dataset=args_dict["dataset"],
-        data_dir=args_dict["data_dir"],
+        data_dir=str(data_dir),
         holdout_fraction=args_dict["holdout_fraction"],
         trial_seed=args_dict["trial_seed"],
     )
@@ -108,7 +111,7 @@ def analyze_checkpoint(algorithm_name, seed, test_env):
 
     model.load_state_dict(ckpt["model_dict"], strict=True)
 
-    model.to(DEVICE)
+    model.to(device)
     model.train()
 
     params = tuple(p for p in model.network.parameters() if p.requires_grad)
@@ -168,8 +171,8 @@ def analyze_checkpoint(algorithm_name, seed, test_env):
 
             batch = next(iter(loader))
 
-            xs.append(batch["x"].to(DEVICE))
-            ys.append(batch["y"].to(DEVICE))
+            xs.append(batch["x"].to(device))
+            ys.append(batch["y"].to(device))
 
         # 逐域计算梯度
         grads = []
@@ -231,117 +234,170 @@ def analyze_checkpoint(algorithm_name, seed, test_env):
     return rows
 
 
-# =====================================================
-# 批量处理24个模型
-# =====================================================
+def main(argv: list[str] | None = None) -> None:
+    """Run the historical V7 analysis using explicitly supplied directories."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--results-dir",
+        type=Path,
+        required=True,
+        help="PACS results directory containing the six historical V7 run folders",
+    )
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        required=True,
+        help="Dataset root containing the PACS directory",
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        required=True,
+        help="Destination for the three generated CSV files",
+    )
+    parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
+    args = parser.parse_args(argv)
+    results_dir, data_dir, output_dir = args.results_dir, args.data_dir, args.output_dir
+    if not (data_dir / "PACS").is_dir():
+        parser.error(f"PACS dataset directory not found: {data_dir / 'PACS'}")
+    # Check every input before creating outputs or loading checkpoint files.
+    # Only use your own trusted checkpoints: torch.load can execute pickle code.
+    for runs in RUNS.values():
+        for run_name in runs.values():
+            for test_env in range(4):
+                path = results_dir / run_name / "checkpoints" / f"TE{test_env}_5000.pth"
+                if not path.is_file():
+                    parser.error(f"Historical checkpoint not found: {path}")
+    if args.device == "cuda" and not torch.cuda.is_available():
+        parser.error("CUDA is not available")
+    selected = args.device
+    if selected == "auto":
+        selected = "cuda" if torch.cuda.is_available() else "cpu"
+    device = torch.device(selected)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
 
-all_rows = []
+    # =====================================================
+    # 批量处理24个模型
+    # =====================================================
 
-for algorithm_name in ["ERM", "GGA"]:
-    for seed in [0, 1, 2]:
-        for test_env in range(4):
-            rows = analyze_checkpoint(algorithm_name, seed, test_env)
+    all_rows = []
 
-            all_rows.extend(rows)
+    for algorithm_name in ["ERM", "GGA"]:
+        for seed in [0, 1, 2]:
+            for test_env in range(4):
+                rows = analyze_checkpoint(
+                    algorithm_name, seed, test_env, results_dir, data_dir, device
+                )
 
-            # 每完成一个模型就保存一次，防止中断丢失进度
-            save_csv(OUT / "gradient_similarity_per_batch.csv", all_rows)
+                all_rows.extend(rows)
 
-            gc.collect()
+                # 每完成一个模型就保存一次，防止中断丢失进度
+                save_csv(output_dir / "gradient_similarity_per_batch.csv", all_rows)
 
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
+                gc.collect()
 
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
 
-# =====================================================
-# 第一层统计：每个模型5个批次的均值和标准差
-# =====================================================
+    # =====================================================
+    # 第一层统计：每个模型5个批次的均值和标准差
+    # =====================================================
 
-run_summary = []
+    run_summary = []
 
-group_keys = sorted({(r["Algorithm"], r["Seed"], r["TestEnv"]) for r in all_rows})
+    group_keys = sorted({(r["Algorithm"], r["Seed"], r["TestEnv"]) for r in all_rows})
 
-# 固定记录四个域之间的全部六种可能组合
-pair_columns = [
-    f"sim_{ENV_NAMES[i]}__{ENV_NAMES[j]}" for i, j in combinations(range(4), 2)
-]
-
-metrics = pair_columns + ["min_similarity"]
-
-for alg, seed, te in group_keys:
-    group = [
-        r
-        for r in all_rows
-        if r["Algorithm"] == alg and r["Seed"] == seed and r["TestEnv"] == te
+    # 固定记录四个域之间的全部六种可能组合
+    pair_columns = [
+        f"sim_{ENV_NAMES[i]}__{ENV_NAMES[j]}" for i, j in combinations(range(4), 2)
     ]
 
-    result = {
-        "Algorithm": alg,
-        "Seed": seed,
-        "TestEnv": te,
-        "N_Batches": len(group),
-        "BatchSize": BATCH_SIZE,
-    }
+    metrics = pair_columns + ["min_similarity"]
 
-    for metric in metrics:
-        # 不同测试域对应不同的三组训练域组合
-        values = np.array([float(r[metric]) for r in group if metric in r], dtype=float)
+    for alg, seed, te in group_keys:
+        group = [
+            r
+            for r in all_rows
+            if r["Algorithm"] == alg and r["Seed"] == seed and r["TestEnv"] == te
+        ]
 
-        if values.size:
-            result[f"{metric}_mean"] = values.mean()
-            result[f"{metric}_std"] = values.std(ddof=1)
-
-    run_summary.append(result)
-
-
-save_csv(OUT / "gradient_similarity_per_run.csv", run_summary)
-
-
-# =====================================================
-# 第二层统计：三个种子的均值和标准差
-# =====================================================
-
-seed_summary = []
-
-for alg in ["ERM", "GGA"]:
-    for te in ENV_NAMES:
-        group = [r for r in run_summary if r["Algorithm"] == alg and r["TestEnv"] == te]
+        result = {
+            "Algorithm": alg,
+            "Seed": seed,
+            "TestEnv": te,
+            "N_Batches": len(group),
+            "BatchSize": BATCH_SIZE,
+        }
 
         for metric in metrics:
+            # 不同测试域对应不同的三组训练域组合
             values = np.array(
-                [float(r[f"{metric}_mean"]) for r in group if f"{metric}_mean" in r],
-                dtype=float,
+                [float(r[metric]) for r in group if metric in r], dtype=float
             )
 
             if values.size:
-                seed_summary.append(
-                    {
-                        "Algorithm": alg,
-                        "TestEnv": te,
-                        "Metric": metric,
-                        "MeanAcrossSeeds": values.mean(),
-                        "StdAcrossSeeds": values.std(ddof=1),
-                        "NSeeds": len(values),
-                    }
+                result[f"{metric}_mean"] = values.mean()
+                result[f"{metric}_std"] = values.std(ddof=1)
+
+        run_summary.append(result)
+
+    save_csv(output_dir / "gradient_similarity_per_run.csv", run_summary)
+
+    # =====================================================
+    # 第二层统计：三个种子的均值和标准差
+    # =====================================================
+
+    seed_summary = []
+
+    for alg in ["ERM", "GGA"]:
+        for te in ENV_NAMES:
+            group = [
+                r for r in run_summary if r["Algorithm"] == alg and r["TestEnv"] == te
+            ]
+
+            for metric in metrics:
+                values = np.array(
+                    [
+                        float(r[f"{metric}_mean"])
+                        for r in group
+                        if f"{metric}_mean" in r
+                    ],
+                    dtype=float,
                 )
 
+                if values.size:
+                    seed_summary.append(
+                        {
+                            "Algorithm": alg,
+                            "TestEnv": te,
+                            "Metric": metric,
+                            "MeanAcrossSeeds": values.mean(),
+                            "StdAcrossSeeds": values.std(ddof=1),
+                            "NSeeds": len(values),
+                        }
+                    )
 
-save_csv(OUT / "gradient_similarity_mean_std.csv", seed_summary)
+    save_csv(output_dir / "gradient_similarity_mean_std.csv", seed_summary)
+
+    print("\n" + "=" * 65)
+    print("全部梯度相似度分析完成")
+    print("=" * 65)
+
+    print("模型数量:", len(run_summary))
+    print("批次记录:", len(all_rows))
+    print("统计指标:", len(metrics))
+
+    for path in [
+        output_dir / "gradient_similarity_per_batch.csv",
+        output_dir / "gradient_similarity_per_run.csv",
+        output_dir / "gradient_similarity_mean_std.csv",
+    ]:
+        print("结果文件:", path)
+
+    print("\n分析结束。")
 
 
-print("\n" + "=" * 65)
-print("全部梯度相似度分析完成")
-print("=" * 65)
-
-print("模型数量:", len(run_summary))
-print("批次记录:", len(all_rows))
-print("统计指标:", len(metrics))
-
-for path in [
-    OUT / "gradient_similarity_per_batch.csv",
-    OUT / "gradient_similarity_per_run.csv",
-    OUT / "gradient_similarity_mean_std.csv",
-]:
-    print("结果文件:", path)
-
-print("\nGPU分析结束。")
+if __name__ == "__main__":
+    main()
